@@ -18,6 +18,16 @@ object RecordingsRepo {
 
     data class Item(val uri: Uri, val displayName: String, val meta: String)
 
+    fun folderLabel(context: Context): String = context.getString(R.string.record_path)
+
+    fun displayName(context: Context, uri: Uri): String {
+        if (uri.scheme == "file") return File(uri.path ?: return "video").name
+        context.contentResolver.query(uri, arrayOf(MediaStore.Video.Media.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst()) return c.getString(0) ?: "video"
+        }
+        return uri.lastPathSegment ?: "video"
+    }
+
     var items: List<Item> = emptyList(); private set
 
     fun refresh(context: Context, done: () -> Unit) {
@@ -37,11 +47,21 @@ object RecordingsRepo {
                 MediaStore.Video.Media.DURATION,
                 MediaStore.Video.Media.SIZE,
             )
+            val selection = if (Build.VERSION.SDK_INT >= 29) {
+                "(${MediaStore.Video.Media.RELATIVE_PATH} LIKE ?) OR (${MediaStore.Video.Media.OWNER_PACKAGE_NAME}=?)"
+            } else {
+                "${MediaStore.Video.Media.RELATIVE_PATH} LIKE ?"
+            }
+            val args = if (Build.VERSION.SDK_INT >= 29) {
+                arrayOf("%${Environment.DIRECTORY_MOVIES}/$folder%", context.packageName)
+            } else {
+                arrayOf("%${Environment.DIRECTORY_MOVIES}/$folder%")
+            }
             context.contentResolver.query(
                 MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
                 proj,
-                "${MediaStore.Video.Media.RELATIVE_PATH} LIKE ?",
-                arrayOf("%${Environment.DIRECTORY_MOVIES}/$folder%"),
+                selection,
+                args,
                 "${MediaStore.Video.Media.DATE_ADDED} DESC"
             )?.use { c ->
                 while (c.moveToNext() && out.size < 20) {

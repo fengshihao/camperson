@@ -34,6 +34,8 @@ object SettingsStore {
     private val _overlayActive = MutableStateFlow(false)
     private val _recState = MutableStateFlow(RecState.IDLE)
     private val _projectionReady = MutableStateFlow(false)   // 投屏凭据仍有效,可免授权开下一段
+    private val _lastSavedUri = MutableStateFlow<String?>(null)
+    private val _lastSavedName = MutableStateFlow<String?>(null)
 
     // 浮窗位置(屏幕比例),由 OverlayController 读写
     var posFx: Float
@@ -57,6 +59,8 @@ object SettingsStore {
     val overlayActive: StateFlow<Boolean> = _overlayActive
     val recState: StateFlow<RecState> = _recState
     val projectionReady: StateFlow<Boolean> = _projectionReady
+    val lastSavedUri: StateFlow<String?> = _lastSavedUri
+    val lastSavedName: StateFlow<String?> = _lastSavedName
 
     fun init(context: Context) {
         prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
@@ -71,6 +75,8 @@ object SettingsStore {
         _bitrateMbps.value = prefs.getInt("bitrate_mbps", 12)
         _micEnabled.value = prefs.getBoolean("mic", true)
         _countdown.value = prefs.getBoolean("countdown", true)
+        _lastSavedUri.value = prefs.getString("last_saved_uri", null)
+        _lastSavedName.value = prefs.getString("last_saved_name", null)
     }
 
     fun setWindowScale(v: Float) { _windowScale.value = v.coerceIn(0.12f, 0.6f); prefs.edit().putFloat("window_scale", _windowScale.value).apply() }
@@ -88,4 +94,13 @@ object SettingsStore {
     fun setOverlayActive(v: Boolean) { _overlayActive.value = v }
     fun setRecState(v: RecState) { _recState.value = v }
     fun setProjectionReady(v: Boolean) { _projectionReady.value = v }
+
+    fun setLastSaved(uri: String?, name: String?) {
+        _lastSavedUri.value = uri
+        _lastSavedName.value = name
+        prefs.edit()
+            .putString("last_saved_uri", uri)
+            .putString("last_saved_name", name)
+            .apply()
+    }
 }

@@ -49,8 +49,13 @@ class CaptureService : LifecycleService() {
         const val EXTRA_MIC = "mic"
         const val EXTRA_AUTO_START = "auto_start"   // false = 就绪模式:浮窗+投屏就绪,不开录
 
+        const val ACTION_OPEN_SAVED = "com.camperson.recorder.OPEN_SAVED"
+        const val EXTRA_PLAY_URI = "play_uri"
+
         private const val CHANNEL_ID = "capture"
+        private const val CHANNEL_SAVED = "saved"
         private const val NOTIF_ID = 1001
+        private const val NOTIF_SAVED_ID = 1002
 
         fun startOverlay(context: android.content.Context) =
             context.startForegroundService(Intent(context, CaptureService::class.java).setAction(ACTION_START_OVERLAY))
@@ -78,6 +83,9 @@ class CaptureService : LifecycleService() {
     private var cameraTypeBlocked = false   // 本实例内 camera 类型曾被系统拒绝(后台启动限制)
     private var micTypeBlocked = false
     private var micInUse = false            // 本次录制是否实际启用麦克风
+    private var sessionW = 0
+    private var sessionH = 0
+    private var sessionDpi = 0
 
     /** 息屏自动暂停、回到工作自动续录同一文件;只续「因息屏而暂停」的,手动暂停不受影响。 */
     private var pausedByScreenOff = false
@@ -258,11 +266,7 @@ class CaptureService : LifecycleService() {
             startForegroundInternal()
             return
         }
-        val ctl = RecordingController(this, mp, screenDisplay ?: RecordingController.createDisplay(this, mp).also { screenDisplay = it },
-            micActive) { SettingsStore.setRecState(RecState.IDLE) }
-        if (ctl.start()) {
-            recorderCtl = ctl
-            SettingsStore.setRecState(RecState.RECORDING)
+        if (startPreparedSegment(mp, micActive)) {
             android.util.Log.d(TAG, "recording started ok, cameraType=$cameraAllowed mic=$micActive")
             if (!mic) android.widget.Toast.makeText(this, "未授权麦克风,本次录制无声", android.widget.Toast.LENGTH_SHORT).show()
         } else {
@@ -283,6 +287,46 @@ class CaptureService : LifecycleService() {
         }
     }
 
+    /**
+     * 先 prepare 拿到编码 Surface,再用这块 Surface 创建虚拟屏。
+     * 空 Surface 建屏再事后绑定,部分机型会整段录成黑屏。
+     */
+    private fun startPreparedSegment(mp: MediaProjection, mic: Boolean): Boolean {
+        val ctl = RecordingController(this, mp, screenDisplay, mic) { uri -> onSegmentSaved(uri) }
+        if (!ctl.prepare(sessionW, sessionH, sessionDpi)) return false
+        return try {
+            if (screenDisplay == null) {
+                sessionW = ctl.videoW
+                sessionH = ctl.videoH
+                sessionDpi = ctl.densityDpi
+                screenDisplay = RecordingController.createDisplay(mp, ctl.recorderSurface, sessionW, sessionH, sessionDpi)
+            }
+            ctl.attachDisplay(screenDisplay!!)
+            if (!ctl.begin()) return false
+            recorderCtl = ctl
+            SettingsStore.setRecState(RecState.RECORDING)
+            overlayCtl?.hideActionsForRecording()
+            true
+        } catch (t: Throwable) {
+            android.util.Log.e(TAG, "create display failed", t)
+            FileLog.append(this, "create display failed: $t")
+            ctl.stop()
+            false
+        }
+    }
+
+    private fun onSegmentSaved(uri: Uri?) {
+        SettingsStore.setRecState(RecState.IDLE)
+        if (uri != null) {
+            val name = com.camperson.recorder.record.RecordingsRepo.displayName(this, uri)
+            SettingsStore.setLastSaved(uri.toString(), name)
+            overlayCtl?.showSavedClip(uri, name)
+            notifySaved(uri, name)
+            toastSafely("已保存到 ${com.camperson.recorder.record.RecordingsRepo.folderLabel(this)}")
+        }
+        startForegroundInternal()
+    }
+
     /** ⏹ 结束本段:保存 MP4;投屏与浮窗保留,可立刻 ⏺ 开下一段。 */
     private fun stopSegment() {
         pausedByScreenOff = false
@@ -301,12 +345,7 @@ class CaptureService : LifecycleService() {
             openMainActivity()
             return
         }
-        val ctl = RecordingController(this, mp, screenDisplay ?: RecordingController.createDisplay(this, mp).also { screenDisplay = it },
-            micInUse) { SettingsStore.setRecState(RecState.IDLE) }
-        if (ctl.start()) {
-            recorderCtl = ctl
-            SettingsStore.setRecState(RecState.RECORDING)
-        } else {
+        if (!startPreparedSegment(mp, micInUse)) {
             android.util.Log.e(TAG, "segment start failed")
             toastSafely("录制启动失败,请回应用内重新开始")
             SettingsStore.setRecState(RecState.IDLE)
@@ -344,6 +383,9 @@ class CaptureService : LifecycleService() {
         runCatching { screenDisplay?.setSurface(null) }
         runCatching { screenDisplay?.release() }
         screenDisplay = null
+        sessionW = 0
+        sessionH = 0
+        sessionDpi = 0
         val mp = projection
         projection = null
         SettingsStore.setProjectionReady(false)
@@ -428,8 +470,14 @@ class CaptureService : LifecycleService() {
                 b.addAction(0, "结束本段", actionIntent(ACTION_STOP_RECORDING))
             }
             RecState.IDLE -> if (SettingsStore.projectionReady.value) {
-                b.setContentTitle("本段已保存,可继续下一段")
-                b.setContentText("浮窗摄像头运行中")
+                val saved = SettingsStore.lastSavedName.value
+                b.setContentTitle(if (saved != null) "已保存 $saved" else "可以开始录制")
+                b.setContentText(com.camperson.recorder.record.RecordingsRepo.folderLabel(this))
+                SettingsStore.lastSavedUri.value?.let { raw ->
+                    val play = savedPlayIntent(raw)
+                    b.setContentIntent(play)
+                    b.addAction(0, "打开", play)
+                }
                 b.addAction(0, "开始录制", actionIntent(ACTION_START_SEGMENT))
                 b.addAction(0, "退出", actionIntent(ACTION_EXIT_ALL))
             } else {
@@ -440,6 +488,28 @@ class CaptureService : LifecycleService() {
         }
         b.addAction(0, if (SettingsStore.locked.value) "解锁浮窗" else "锁定浮窗", actionIntent(ACTION_TOGGLE_LOCK))
         return b.build()
+    }
+
+    private fun savedPlayIntent(uri: String): PendingIntent =
+        PendingIntent.getActivity(
+            this, 2,
+            Intent(this, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                .putExtra(MainActivity.EXTRA_OPEN_CONFIG, true)
+                .putExtra(EXTRA_PLAY_URI, uri),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+    private fun notifySaved(uri: Uri, name: String) {
+        val n = NotificationCompat.Builder(this, CHANNEL_SAVED)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle("已保存 $name")
+            .setContentText(com.camperson.recorder.record.RecordingsRepo.folderLabel(this))
+            .setContentIntent(savedPlayIntent(uri.toString()))
+            .setAutoCancel(true)
+            .addAction(0, "打开", savedPlayIntent(uri.toString()))
+            .build()
+        (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(NOTIF_SAVED_ID, n)
     }
 
     private fun actionIntent(action: String): PendingIntent =
@@ -453,8 +523,8 @@ class CaptureService : LifecycleService() {
             Unit
         }
         lifecycleScope.launch { kotlinx.coroutines.flow.combine(
-            SettingsStore.recState, SettingsStore.locked, SettingsStore.overlayActive, SettingsStore.projectionReady
-        ) { _, _, _, _ -> Unit }.collect { refresh() } }
+            SettingsStore.recState, SettingsStore.locked, SettingsStore.overlayActive, SettingsStore.projectionReady, SettingsStore.lastSavedName
+        ) { _, _, _, _, _ -> Unit }.collect { refresh() } }
     }
 
     private fun createChannel() {
@@ -462,6 +532,9 @@ class CaptureService : LifecycleService() {
         ch.description = "录制状态与停止/暂停控制"
         ch.setShowBadge(false)
         (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).createNotificationChannel(ch)
+        val saved = NotificationChannel(CHANNEL_SAVED, "录像保存", NotificationManager.IMPORTANCE_DEFAULT)
+        saved.description = "录制完成后提示文件位置"
+        (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).createNotificationChannel(saved)
     }
 
     override fun onDestroy() {

@@ -1,393 +1,479 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:fillViewport="true">
+    android:background="@color/bg"
+    android:orientation="vertical"
+    android:paddingHorizontal="12dp"
+    android:paddingTop="8dp"
+    android:paddingBottom="10dp">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:paddingHorizontal="14dp"
-        android:paddingTop="10dp"
-        android:paddingBottom="16dp">
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
 
         <TextView
-            android:layout_width="wrap_content"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:layout_weight="1"
             android:text="@string/app_name"
-            android:textSize="20sp"
+            android:textColor="@color/text"
+            android:textSize="16sp"
             android:textStyle="bold" />
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="@string/tagline"
-            android:textColor="@color/gray_text"
-            android:textSize="11sp" />
 
         <TextView
             android:id="@+id/status_line"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
             android:text="待机"
+            android:textColor="@color/gray_text"
+            android:textSize="12sp" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:background="@drawable/bg_panel"
+        android:orientation="horizontal"
+        android:padding="3dp">
+
+        <TextView
+            android:id="@+id/tab_files"
+            android:layout_width="0dp"
+            android:layout_height="32dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_tab"
+            android:gravity="center"
+            android:text="@string/tab_files"
+            android:textColor="@color/text"
             android:textSize="13sp"
             android:textStyle="bold" />
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btn_start_tutorial"
-            android:layout_width="match_parent"
-            android:layout_height="50dp"
-            android:layout_marginTop="10dp"
-            android:text="@string/btn_start_tutorial"
-            android:textSize="15sp"
-            android:insetTop="0dp"
-            android:insetBottom="0dp" />
         <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
-            android:text="@string/btn_start_tutorial_desc"
+            android:id="@+id/tab_settings"
+            android:layout_width="0dp"
+            android:layout_height="32dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_tab"
+            android:gravity="center"
+            android:text="@string/tab_settings"
             android:textColor="@color/gray_text"
-            android:textSize="11sp" />
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:orientation="horizontal">
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btn_record_only"
-                style="@style/CompactBtn"
-                android:layout_width="0dp"
-                android:layout_weight="1"
-                android:layout_height="40dp"
-                android:maxLines="1"
-                android:ellipsize="end"
-                android:text="@string/btn_record_only" />
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btn_overlay_only"
-                style="@style/CompactBtn"
-                android:layout_width="0dp"
-                android:layout_weight="1"
-                android:layout_marginStart="6dp"
-                android:layout_height="40dp"
-                android:maxLines="1"
-                android:ellipsize="end"
-                android:text="@string/btn_overlay_only" />
-        </LinearLayout>
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btn_stop_all"
-            style="@style/Widget.Material3.Button.TonalButton"
-            android:layout_width="match_parent"
-            android:layout_height="42dp"
-            android:layout_marginTop="6dp"
-            android:backgroundTint="@color/rec_red"
-            android:text="@string/btn_stop_all"
-            android:textColor="#FFFFFF"
-            android:textSize="14sp"
-            android:insetTop="0dp"
-            android:insetBottom="0dp"
-            android:visibility="gone" />
-
-        <!-- 权限卡 -->
-        <com.google.android.material.card.MaterialCardView
-            android:id="@+id/perm_card"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:paddingHorizontal="10dp"
-                android:paddingVertical="8dp">
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/section_perm"
-                    android:textStyle="bold"
-                    android:textSize="13sp" />
-
-                <include android:id="@+id/perm_overlay" layout="@layout/row_perm" />
-                <include android:id="@+id/perm_camera" layout="@layout/row_perm" />
-                <include android:id="@+id/perm_mic" layout="@layout/row_perm" />
-                <include android:id="@+id/perm_notif" layout="@layout/row_perm" />
-            </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
-
-        <!-- 浮窗设置 -->
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:text="@string/section_overlay"
-            android:textStyle="bold"
             android:textSize="13sp" />
+    </LinearLayout>
 
-        <com.google.android.material.card.MaterialCardView
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:layout_marginTop="8dp">
+
+        <ScrollView
+            android:id="@+id/panel_files"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp">
+            android:layout_height="match_parent"
+            android:fillViewport="true">
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:paddingHorizontal="10dp"
-                android:paddingVertical="8dp">
-
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:text="@string/label_size" android:textSize="12sp" />
-                <com.google.android.material.slider.Slider
-                    android:id="@+id/slider_size"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content" />
-
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:text="@string/label_opacity" android:textSize="12sp" />
-                <com.google.android.material.slider.Slider
-                    android:id="@+id/slider_opacity"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content" />
-
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:text="@string/label_shape" android:textSize="12sp"
-                    android:layout_marginTop="2dp" />
-                <com.google.android.material.button.MaterialButtonToggleGroup
-                    android:id="@+id/chip_shape"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    app:singleSelection="true">
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/shape_circle" style="@style/CompactToggle"
-                        android:layout_width="0dp" android:layout_weight="1"
-                        android:layout_height="36dp" android:text="@string/shape_circle" />
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/shape_rounded" style="@style/CompactToggle"
-                        android:layout_width="0dp" android:layout_weight="1"
-                        android:layout_height="36dp" android:text="@string/shape_rounded" />
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/shape_square" style="@style/CompactToggle"
-                        android:layout_width="0dp" android:layout_weight="1"
-                        android:layout_height="36dp" android:text="@string/shape_square" />
-                </com.google.android.material.button.MaterialButtonToggleGroup>
-
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:text="@string/label_lens" android:textSize="12sp"
-                    android:layout_marginTop="4dp" />
-                <com.google.android.material.button.MaterialButtonToggleGroup
-                    android:id="@+id/chip_lens"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    app:singleSelection="true">
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/lens_front" style="@style/CompactToggle"
-                        android:layout_width="0dp" android:layout_weight="1"
-                        android:layout_height="36dp" android:text="@string/lens_front" />
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/lens_back" style="@style/CompactToggle"
-                        android:layout_width="0dp" android:layout_weight="1"
-                        android:layout_height="36dp" android:text="@string/lens_back" />
-                </com.google.android.material.button.MaterialButtonToggleGroup>
-
-                <com.google.android.material.materialswitch.MaterialSwitch
-                    android:id="@+id/switch_mirror"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:text="@string/label_mirror" android:textSize="13sp" />
-                <com.google.android.material.materialswitch.MaterialSwitch
-                    android:id="@+id/switch_lock"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="@string/label_lock" android:textSize="13sp" />
-            </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
-
-        <!-- 录制参数 -->
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:text="@string/section_rec"
-            android:textStyle="bold"
-            android:textSize="13sp" />
-
-        <com.google.android.material.card.MaterialCardView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:paddingHorizontal="10dp"
-                android:paddingVertical="8dp">
-
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:text="@string/label_resolution" android:textSize="12sp" />
-                <com.google.android.material.button.MaterialButtonToggleGroup
-                    android:id="@+id/chip_res"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    app:singleSelection="true">
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/res_original" style="@style/CompactToggle"
-                        android:layout_width="0dp" android:layout_weight="1"
-                        android:layout_height="36dp" android:text="@string/res_original" />
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/res_1080" style="@style/CompactToggle"
-                        android:layout_width="0dp" android:layout_weight="1"
-                        android:layout_height="36dp" android:text="@string/res_1080" />
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/res_720" style="@style/CompactToggle"
-                        android:layout_width="0dp" android:layout_weight="1"
-                        android:layout_height="36dp" android:text="@string/res_720" />
-                </com.google.android.material.button.MaterialButtonToggleGroup>
-
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:text="@string/label_fps" android:textSize="12sp"
-                    android:layout_marginTop="4dp" />
-                <com.google.android.material.button.MaterialButtonToggleGroup
-                    android:id="@+id/chip_fps"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    app:singleSelection="true">
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/fps_30" style="@style/CompactToggle"
-                        android:layout_width="0dp" android:layout_weight="1"
-                        android:layout_height="36dp" android:text="@string/fps_30" />
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/fps_60" style="@style/CompactToggle"
-                        android:layout_width="0dp" android:layout_weight="1"
-                        android:layout_height="36dp" android:text="@string/fps_60" />
-                </com.google.android.material.button.MaterialButtonToggleGroup>
-
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:text="@string/label_bitrate" android:textSize="12sp"
-                    android:layout_marginTop="4dp" />
-                <com.google.android.material.slider.Slider
-                    android:id="@+id/slider_bitrate"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content" />
-
-                <com.google.android.material.materialswitch.MaterialSwitch
-                    android:id="@+id/switch_mic"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:text="@string/label_mic" android:textSize="13sp" />
-                <com.google.android.material.materialswitch.MaterialSwitch
-                    android:id="@+id/switch_countdown"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="@string/label_countdown" android:textSize="13sp" />
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:text="@string/recording_note"
-                    android:textColor="@color/gray_text"
-                    android:textSize="11sp" />
-            </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
-
-        <!-- 最近录像 -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:orientation="horizontal"
-            android:gravity="center_vertical">
-
-            <TextView
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="@string/section_files"
-                android:textStyle="bold"
-                android:textSize="13sp" />
-
-            <TextView
-                android:id="@+id/btn_multi_select"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:paddingHorizontal="8dp"
-                android:paddingVertical="4dp"
-                android:text="多选"
-                android:textColor="@color/brand_primary"
-                android:textStyle="bold"
-                android:textSize="13sp" />
-        </LinearLayout>
-
-        <com.google.android.material.card.MaterialCardView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:paddingHorizontal="10dp"
-                android:paddingVertical="8dp">
-
-                <TextView
-                    android:id="@+id/recordings_empty"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:padding="4dp"
-                    android:text="还没有录像"
-                    android:textColor="@color/gray_text"
-                    android:textSize="12sp" />
+                android:orientation="vertical">
 
                 <LinearLayout
-                    android:id="@+id/recordings_container"
+                    android:id="@+id/saved_card"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="vertical" />
-
-                <!-- 多选模式下的批量操作栏 -->
-                <LinearLayout
-                    android:id="@+id/batch_bar"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:gravity="end|center_vertical"
+                    android:background="@drawable/bg_panel"
+                    android:orientation="vertical"
+                    android:padding="12dp"
                     android:visibility="gone">
 
                     <TextView
-                        android:id="@+id/btn_batch_share"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:background="?attr/selectableItemBackground"
-                        android:paddingHorizontal="10dp"
-                        android:paddingVertical="8dp"
-                        android:text="分享"
-                        android:textColor="@color/brand_primary"
+                        android:text="@string/saved_just_now"
+                        android:textColor="@color/green_ok"
+                        android:textSize="11sp"
                         android:textStyle="bold" />
 
                     <TextView
-                        android:id="@+id/btn_batch_delete"
-                        android:layout_width="wrap_content"
+                        android:id="@+id/saved_name"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:background="?attr/selectableItemBackground"
-                        android:paddingHorizontal="10dp"
-                        android:paddingVertical="8dp"
-                        android:layout_marginStart="8dp"
-                        android:text="删除"
-                        android:textColor="@color/rec_red"
+                        android:layout_marginTop="4dp"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:textColor="@color/text"
+                        android:textSize="14sp"
                         android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/saved_path"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:text="@string/record_path"
+                        android:textColor="@color/gray_text"
+                        android:textSize="12sp" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:id="@+id/btn_saved_play"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:paddingVertical="4dp"
+                            android:paddingEnd="14dp"
+                            android:text="@string/btn_play"
+                            android:textColor="@color/text"
+                            android:textStyle="bold"
+                            android:textSize="13sp" />
+
+                        <TextView
+                            android:id="@+id/btn_saved_share"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:paddingVertical="4dp"
+                            android:text="@string/btn_share"
+                            android:textColor="@color/gray_text"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/folder_path"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:paddingHorizontal="2dp"
+                    android:text="@string/record_path"
+                    android:textColor="@color/gray_text"
+                    android:textSize="11sp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:background="@drawable/bg_panel"
+                    android:orientation="vertical"
+                    android:paddingHorizontal="10dp"
+                    android:paddingVertical="6dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:id="@+id/recordings_empty"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:paddingVertical="8dp"
+                            android:text="暂无录像"
+                            android:textColor="@color/gray_text"
+                            android:textSize="12sp" />
+
+                        <TextView
+                            android:id="@+id/btn_multi_select"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:paddingHorizontal="6dp"
+                            android:paddingVertical="6dp"
+                            android:text="多选"
+                            android:textColor="@color/gray_text"
+                            android:textSize="12sp"
+                            android:visibility="gone" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:id="@+id/recordings_container"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical" />
+
+                    <LinearLayout
+                        android:id="@+id/batch_bar"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="end|center_vertical"
+                        android:orientation="horizontal"
+                        android:visibility="gone">
+
+                        <TextView
+                            android:id="@+id/btn_batch_share"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:paddingHorizontal="10dp"
+                            android:paddingVertical="8dp"
+                            android:text="分享"
+                            android:textColor="@color/text"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/btn_batch_delete"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="8dp"
+                            android:paddingHorizontal="10dp"
+                            android:paddingVertical="8dp"
+                            android:text="删除"
+                            android:textColor="@color/rec_red"
+                            android:textStyle="bold" />
+                    </LinearLayout>
                 </LinearLayout>
             </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
+        </ScrollView>
+
+        <ScrollView
+            android:id="@+id/panel_settings"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <LinearLayout
+                    android:id="@+id/perm_card"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_panel"
+                    android:orientation="vertical"
+                    android:paddingHorizontal="10dp"
+                    android:paddingVertical="8dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/section_perm"
+                        android:textColor="@color/gray_text"
+                        android:textSize="11sp" />
+
+                    <include android:id="@+id/perm_overlay" layout="@layout/row_perm" />
+                    <include android:id="@+id/perm_camera" layout="@layout/row_perm" />
+                    <include android:id="@+id/perm_mic" layout="@layout/row_perm" />
+                    <include android:id="@+id/perm_notif" layout="@layout/row_perm" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:background="@drawable/bg_panel"
+                    android:orientation="vertical"
+                    android:paddingHorizontal="10dp"
+                    android:paddingVertical="8dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/section_overlay"
+                        android:textColor="@color/gray_text"
+                        android:textSize="11sp" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:text="@string/label_size"
+                        android:textColor="@color/text"
+                        android:textSize="12sp" />
+                    <com.google.android.material.slider.Slider
+                        android:id="@+id/slider_size"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/label_opacity"
+                        android:textColor="@color/text"
+                        android:textSize="12sp" />
+                    <com.google.android.material.slider.Slider
+                        android:id="@+id/slider_opacity"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content" />
+
+                    <com.google.android.material.button.MaterialButtonToggleGroup
+                        android:id="@+id/chip_shape"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        app:singleSelection="true">
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/shape_circle" style="@style/CompactToggle"
+                            android:layout_width="0dp" android:layout_weight="1"
+                            android:layout_height="32dp" android:text="@string/shape_circle" />
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/shape_rounded" style="@style/CompactToggle"
+                            android:layout_width="0dp" android:layout_weight="1"
+                            android:layout_height="32dp" android:text="@string/shape_rounded" />
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/shape_square" style="@style/CompactToggle"
+                            android:layout_width="0dp" android:layout_weight="1"
+                            android:layout_height="32dp" android:text="@string/shape_square" />
+                    </com.google.android.material.button.MaterialButtonToggleGroup>
+
+                    <com.google.android.material.button.MaterialButtonToggleGroup
+                        android:id="@+id/chip_lens"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        app:singleSelection="true">
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/lens_front" style="@style/CompactToggle"
+                            android:layout_width="0dp" android:layout_weight="1"
+                            android:layout_height="32dp" android:text="@string/lens_front" />
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/lens_back" style="@style/CompactToggle"
+                            android:layout_width="0dp" android:layout_weight="1"
+                            android:layout_height="32dp" android:text="@string/lens_back" />
+                    </com.google.android.material.button.MaterialButtonToggleGroup>
+
+                    <com.google.android.material.materialswitch.MaterialSwitch
+                        android:id="@+id/switch_mirror"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:minHeight="36dp"
+                        android:text="@string/label_mirror"
+                        android:textColor="@color/text"
+                        android:textSize="13sp" />
+                    <com.google.android.material.materialswitch.MaterialSwitch
+                        android:id="@+id/switch_lock"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:minHeight="36dp"
+                        android:text="@string/label_lock"
+                        android:textColor="@color/text"
+                        android:textSize="13sp" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:background="@drawable/bg_panel"
+                    android:orientation="vertical"
+                    android:paddingHorizontal="10dp"
+                    android:paddingVertical="8dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/section_rec"
+                        android:textColor="@color/gray_text"
+                        android:textSize="11sp" />
+
+                    <com.google.android.material.button.MaterialButtonToggleGroup
+                        android:id="@+id/chip_res"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        app:singleSelection="true">
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/res_original" style="@style/CompactToggle"
+                            android:layout_width="0dp" android:layout_weight="1"
+                            android:layout_height="32dp" android:text="@string/res_original" />
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/res_1080" style="@style/CompactToggle"
+                            android:layout_width="0dp" android:layout_weight="1"
+                            android:layout_height="32dp" android:text="@string/res_1080" />
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/res_720" style="@style/CompactToggle"
+                            android:layout_width="0dp" android:layout_weight="1"
+                            android:layout_height="32dp" android:text="@string/res_720" />
+                    </com.google.android.material.button.MaterialButtonToggleGroup>
+
+                    <com.google.android.material.button.MaterialButtonToggleGroup
+                        android:id="@+id/chip_fps"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        app:singleSelection="true">
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/fps_30" style="@style/CompactToggle"
+                            android:layout_width="0dp" android:layout_weight="1"
+                            android:layout_height="32dp" android:text="@string/fps_30" />
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/fps_60" style="@style/CompactToggle"
+                            android:layout_width="0dp" android:layout_weight="1"
+                            android:layout_height="32dp" android:text="@string/fps_60" />
+                    </com.google.android.material.button.MaterialButtonToggleGroup>
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:text="@string/label_bitrate"
+                        android:textColor="@color/text"
+                        android:textSize="12sp" />
+                    <com.google.android.material.slider.Slider
+                        android:id="@+id/slider_bitrate"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content" />
+
+                    <com.google.android.material.materialswitch.MaterialSwitch
+                        android:id="@+id/switch_mic"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:minHeight="36dp"
+                        android:text="@string/label_mic"
+                        android:textColor="@color/text"
+                        android:textSize="13sp" />
+                    <com.google.android.material.materialswitch.MaterialSwitch
+                        android:id="@+id/switch_countdown"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:minHeight="36dp"
+                        android:text="@string/label_countdown"
+                        android:textColor="@color/text"
+                        android:textSize="13sp" />
+                </LinearLayout>
+            </LinearLayout>
+        </ScrollView>
+    </FrameLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/btn_open_overlay"
+            android:layout_width="0dp"
+            android:layout_height="40dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_primary_btn"
+            android:gravity="center"
+            android:text="@string/btn_open_overlay"
+            android:textColor="#FFFFFF"
+            android:textSize="14sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/btn_stop_all"
+            android:layout_width="0dp"
+            android:layout_height="40dp"
+            android:layout_marginStart="8dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_panel"
+            android:gravity="center"
+            android:text="@string/btn_exit"
+            android:textColor="@color/rec_red"
+            android:textSize="14sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
     </LinearLayout>
-</ScrollView>
+</LinearLayout>

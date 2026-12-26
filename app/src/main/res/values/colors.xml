@@ -1,11 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="brand_primary">#6750A4</color>
-    <color name="rec_red">#E53935</color>
-    <color name="green_ok">#2E7D32</color>
-    <color name="gray_text">#666666</color>
+    <color name="brand_primary">#F2F3F5</color>
+    <color name="rec_red">#FF453A</color>
+    <color name="green_ok">#30D158</color>
+    <color name="gray_text">#8E939C</color>
+    <color name="bg">#101114</color>
+    <color name="surface">#1A1C21</color>
+    <color name="surface_2">#24272E</color>
+    <color name="line">#2C3038</color>
+    <color name="text">#F3F4F6</color>
     <color name="overlay_bg">#22000000</color>
     <color name="overlay_btn_bg">#66000000</color>
     <color name="overlay_grip">#66FFFFFF</color>
-    <color name="ic_launcher_background">#6750A4</color>
+    <color name="ic_launcher_background">#1A1C21</color>
 </resources>

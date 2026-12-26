@@ -1,37 +1,51 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 独立系统窗口(FLAG_SECURE,不会录进视频):
-     第一页 = 主控:开始/暂停/继续、结束本段、配置、退出;
-     第二页 = 配置:镜像/前后摄/锁定/最小化、形状、透明度、大小。 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/actions_root"
     android:layout_width="wrap_content"
     android:layout_height="wrap_content"
-    android:orientation="vertical"
     android:background="@drawable/bg_overlay_actions"
-    android:paddingHorizontal="6dp"
-    android:paddingVertical="6dp">
+    android:orientation="vertical"
+    android:paddingHorizontal="5dp"
+    android:paddingVertical="5dp">
 
     <LinearLayout
         android:id="@+id/actions_page1"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:gravity="center_vertical">
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
 
-        <ImageButton android:id="@+id/btn_pause" style="@style/OverlayActionBtn"
+        <ImageButton
+            android:id="@+id/btn_pause"
+            style="@style/OverlayActionBtn"
             android:background="@drawable/bg_action_pause"
-            android:contentDescription="开始录制" android:src="@drawable/ic_record"/>
-        <ImageButton android:id="@+id/btn_stop" style="@style/OverlayActionBtn"
-            android:contentDescription="结束本段,保存 MP4" android:src="@drawable/ic_stop"/>
-        <ImageButton android:id="@+id/btn_config" style="@style/OverlayActionBtn"
-            android:contentDescription="配置" android:src="@drawable/ic_settings"/>
-        <ImageButton android:id="@+id/btn_close" style="@style/OverlayActionBtn"
-            android:contentDescription="退出" android:src="@drawable/ic_close"/>
+            android:contentDescription="开始录制"
+            android:src="@drawable/ic_record" />
+        <ImageButton
+            android:id="@+id/btn_stop"
+            style="@style/OverlayActionBtn"
+            android:contentDescription="结束本段"
+            android:src="@drawable/ic_stop" />
+        <ImageButton
+            android:id="@+id/btn_files"
+            style="@style/OverlayActionBtn"
+            android:contentDescription="录像"
+            android:src="@drawable/ic_folder" />
+        <ImageButton
+            android:id="@+id/btn_config"
+            style="@style/OverlayActionBtn"
+            android:contentDescription="配置"
+            android:src="@drawable/ic_settings" />
+        <ImageButton
+            android:id="@+id/btn_close"
+            style="@style/OverlayActionBtn"
+            android:contentDescription="退出"
+            android:src="@drawable/ic_close" />
     </LinearLayout>
 
     <LinearLayout
         android:id="@+id/actions_page2"
-        android:layout_width="220dp"
+        android:layout_width="208dp"
         android:layout_height="wrap_content"
         android:orientation="vertical"
         android:visibility="gone">
@@ -39,75 +53,110 @@
         <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:gravity="center_vertical">
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
-            <ImageButton android:id="@+id/btn_mirror" style="@style/OverlayActionBtn"
-                android:contentDescription="镜像" android:src="@drawable/ic_mirror"/>
-            <ImageButton android:id="@+id/btn_flip" style="@style/OverlayActionBtn"
-                android:contentDescription="切换摄像头" android:src="@drawable/ic_switch"/>
-            <ImageButton android:id="@+id/btn_lock" style="@style/OverlayActionBtn"
-                android:contentDescription="锁定" android:src="@drawable/ic_lock_open"/>
-            <ImageButton android:id="@+id/btn_minimize" style="@style/OverlayActionBtn"
-                android:contentDescription="最小化成球" android:src="@drawable/ic_minimize"/>
+            <ImageButton
+                android:id="@+id/btn_mirror"
+                style="@style/OverlayActionBtn"
+                android:contentDescription="镜像"
+                android:src="@drawable/ic_mirror" />
+            <ImageButton
+                android:id="@+id/btn_flip"
+                style="@style/OverlayActionBtn"
+                android:contentDescription="切换摄像头"
+                android:src="@drawable/ic_switch" />
+            <ImageButton
+                android:id="@+id/btn_lock"
+                style="@style/OverlayActionBtn"
+                android:contentDescription="锁定"
+                android:src="@drawable/ic_lock_open" />
+            <ImageButton
+                android:id="@+id/btn_minimize"
+                style="@style/OverlayActionBtn"
+                android:contentDescription="最小化"
+                android:src="@drawable/ic_minimize" />
         </LinearLayout>
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:orientation="horizontal"
-            android:gravity="center">
+            android:layout_marginTop="2dp"
+            android:gravity="center"
+            android:orientation="horizontal">
 
-            <TextView android:id="@+id/btn_shape_circle"
-                android:layout_width="wrap_content" android:layout_height="wrap_content"
+            <TextView
+                android:id="@+id/btn_shape_circle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
                 android:background="@drawable/bg_action_text"
-                android:paddingHorizontal="10dp" android:paddingVertical="6dp"
-                android:text="圆形" android:textColor="#FFFFFF" android:textSize="13sp"/>
-            <TextView android:id="@+id/btn_shape_rounded"
-                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:paddingHorizontal="10dp"
+                android:paddingVertical="5dp"
+                android:text="圆形"
+                android:textColor="#FFFFFF"
+                android:textSize="12sp" />
+            <TextView
+                android:id="@+id/btn_shape_rounded"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
                 android:background="@drawable/bg_action_text"
-                android:paddingHorizontal="10dp" android:paddingVertical="6dp"
-                android:text="圆角" android:textColor="#FFFFFF" android:textSize="13sp"/>
-            <TextView android:id="@+id/btn_shape_square"
-                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:paddingHorizontal="10dp"
+                android:paddingVertical="5dp"
+                android:text="圆角"
+                android:textColor="#FFFFFF"
+                android:textSize="12sp" />
+            <TextView
+                android:id="@+id/btn_shape_square"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
                 android:background="@drawable/bg_action_text"
-                android:paddingHorizontal="10dp" android:paddingVertical="6dp"
-                android:text="方形" android:textColor="#FFFFFF" android:textSize="13sp"/>
+                android:paddingHorizontal="10dp"
+                android:paddingVertical="5dp"
+                android:text="方形"
+                android:textColor="#FFFFFF"
+                android:textSize="12sp" />
         </LinearLayout>
 
         <SeekBar
             android:id="@+id/opacity_bar"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp" />
+            android:layout_marginTop="2dp" />
 
         <SeekBar
             android:id="@+id/size_bar"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="2dp" />
+            android:layout_height="wrap_content" />
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
             android:orientation="horizontal">
 
-            <TextView android:id="@+id/btn_more_settings"
-                android:layout_width="0dp" android:layout_weight="1"
+            <TextView
+                android:id="@+id/btn_more_settings"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
+                android:layout_weight="1"
                 android:background="@drawable/bg_action_text"
-                android:paddingHorizontal="8dp" android:paddingVertical="6dp"
-                android:text="更多设置 ›" android:textColor="#99FFFFFF" android:textSize="13sp"/>
+                android:paddingHorizontal="8dp"
+                android:paddingVertical="5dp"
+                android:text="设置"
+                android:textColor="#99FFFFFF"
+                android:textSize="12sp" />
 
-            <TextView android:id="@+id/btn_config_done"
+            <TextView
+                android:id="@+id/btn_config_done"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:gravity="end"
-                android:paddingHorizontal="8dp" android:paddingVertical="6dp"
                 android:background="@drawable/bg_action_text"
-                android:text="完成" android:textColor="#FFFFFF" android:textStyle="bold" android:textSize="13sp"/>
+                android:gravity="end"
+                android:paddingHorizontal="8dp"
+                android:paddingVertical="5dp"
+                android:text="完成"
+                android:textColor="#FFFFFF"
+                android:textSize="12sp"
+                android:textStyle="bold" />
         </LinearLayout>
     </LinearLayout>
 </LinearLayout>

@@ -42,7 +42,8 @@ class BootActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (SettingsStore.overlayActive.value || SettingsStore.recState.value != RecState.IDLE) {
-            finish()   // 浮窗已在运行:图标不再做任何事
+            MainActivity.openConfig(this)   // 浮窗已在运行:打开录像页,方便找回刚保存的文件
+            finish()
             return
         }
         val overlayOk = Settings.canDrawOverlays(this)

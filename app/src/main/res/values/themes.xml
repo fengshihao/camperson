@@ -1,12 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.Camperson" parent="Theme.Material3.DayNight.NoActionBar">
-        <item name="colorPrimary">@color/brand_primary</item>
-        <!-- 浅色主题:状态栏图标用深色,避免白底白字看不见 -->
-        <item name="android:windowLightStatusBar">true</item>
+    <style name="Theme.Camperson" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">@color/text</item>
+        <item name="android:windowBackground">@color/bg</item>
+        <item name="android:statusBarColor">@color/bg</item>
+        <item name="android:navigationBarColor">@color/bg</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
     </style>
 
-    <!-- 桌面启动跳板:完全透明、无动画,功能等同普通 Activity(NoDisplay 在荣耀上拉不起 for-result 授权框) -->
     <style name="Theme.Camperson.Translucent" parent="Theme.Camperson">
         <item name="android:windowIsTranslucent">true</item>
         <item name="android:windowBackground">@android:color/transparent</item>
@@ -15,30 +17,29 @@
         <item name="android:windowNoTitle">true</item>
     </style>
 
-    <!-- 紧凑开关组按钮 -->
     <style name="CompactToggle" parent="Widget.Material3.Button.OutlinedButton">
-        <item name="android:layout_height">36dp</item>
+        <item name="android:layout_height">32dp</item>
         <item name="android:insetTop">0dp</item>
         <item name="android:insetBottom">0dp</item>
         <item name="android:textSize">12sp</item>
         <item name="android:letterSpacing">0</item>
+        <item name="android:textColor">@color/text</item>
+        <item name="strokeColor">@color/line</item>
     </style>
 
-    <!-- 紧凑次级按钮 -->
     <style name="CompactBtn" parent="Widget.Material3.Button.OutlinedButton">
-        <item name="android:layout_height">40dp</item>
+        <item name="android:layout_height">36dp</item>
         <item name="android:insetTop">0dp</item>
         <item name="android:insetBottom">0dp</item>
         <item name="android:textSize">12sp</item>
     </style>
 
-    <!-- 浮窗外置工具条的固定尺寸按钮(不随浮窗缩放) -->
     <style name="OverlayActionBtn">
-        <item name="android:layout_width">40dp</item>
-        <item name="android:layout_height">40dp</item>
-        <item name="android:layout_marginHorizontal">3dp</item>
+        <item name="android:layout_width">36dp</item>
+        <item name="android:layout_height">36dp</item>
+        <item name="android:layout_marginHorizontal">2dp</item>
         <item name="android:background">@drawable/bg_overlay_action_btn</item>
         <item name="android:scaleType">fitCenter</item>
-        <item name="android:padding">8dp</item>
+        <item name="android:padding">7dp</item>
     </style>
 </resources>

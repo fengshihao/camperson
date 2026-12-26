@@ -2,15 +2,16 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:orientation="horizontal"
     android:gravity="center_vertical"
-    android:paddingVertical="4dp">
+    android:orientation="horizontal"
+    android:paddingVertical="5dp">
 
     <TextView
         android:id="@+id/perm_label"
         android:layout_width="0dp"
-        android:layout_weight="1"
         android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:textColor="@color/text"
         android:textSize="13sp" />
 
     <TextView
@@ -23,8 +24,8 @@
         android:id="@+id/perm_btn"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginStart="8dp"
+        android:layout_marginStart="6dp"
         android:text="›"
-        android:textSize="16sp"
-        android:textColor="@color/gray_text" />
+        android:textColor="@color/gray_text"
+        android:textSize="16sp" />
 </LinearLayout>
