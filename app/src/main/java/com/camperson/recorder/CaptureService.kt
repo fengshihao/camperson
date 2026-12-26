@@ -42,6 +42,7 @@ class CaptureService : LifecycleService() {
         const val ACTION_EXIT_ALL = "com.camperson.recorder.EXIT_ALL"            // ✕ 确认后:存盘+关浮窗+退出
         const val ACTION_TOGGLE_PAUSE = "com.camperson.recorder.TOGGLE_PAUSE"
         const val ACTION_TOGGLE_LOCK = "com.camperson.recorder.TOGGLE_LOCK"
+        const val ACTION_SHOW_CONTROLS = "com.camperson.recorder.SHOW_CONTROLS"
         const val ACTION_OVERLAY_VIEW_REMOVED = "com.camperson.recorder.OVERLAY_VIEW_REMOVED"
         const val EXTRA_RESULT_CODE = "result_code"
         const val EXTRA_PROJECTION = "projection_data"
@@ -156,6 +157,10 @@ class CaptureService : LifecycleService() {
                 ACTION_EXIT_ALL -> exitAll()
                 ACTION_TOGGLE_PAUSE -> togglePause()
                 ACTION_TOGGLE_LOCK -> SettingsStore.setLocked(!SettingsStore.locked.value)
+                ACTION_SHOW_CONTROLS -> {
+                    SettingsStore.setLocked(false)
+                    overlayCtl?.openActions()
+                }
                 ACTION_OVERLAY_VIEW_REMOVED -> { /* 浮窗视图已被移除,状态已同步 */ }
             }
             startForegroundInternal()
@@ -191,6 +196,7 @@ class CaptureService : LifecycleService() {
             android.widget.Toast.makeText(this, "请先授予「显示在其他应用上层」权限", android.widget.Toast.LENGTH_LONG).show()
             return
         }
+        SettingsStore.setLocked(false)
         overlayCtl = OverlayController(this, getSystemService(WINDOW_SERVICE) as android.view.WindowManager) {
             lifecycleScope.launch { removeOverlay() }   // 必须走 removeOverlay:destroy() 移除窗口视图
         }

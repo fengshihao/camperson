@@ -69,7 +69,9 @@ object SettingsStore {
         _shape.value = prefs.getString("shape", null)?.let { runCatching { OverlayShape.valueOf(it) }.getOrNull() } ?: OverlayShape.ROUNDED
         _mirrored.value = prefs.getBoolean("mirrored", true)
         _lens.value = prefs.getString("lens", null)?.let { runCatching { LensFacing.valueOf(it) }.getOrNull() } ?: LensFacing.FRONT
-        _locked.value = prefs.getBoolean("locked", false)
+        // 锁定只在当前浮窗会话内有效。跨启动保留会让桌面图标进来后只剩穿透浮窗,无法操作。
+        _locked.value = false
+        if (prefs.contains("locked")) prefs.edit().remove("locked").apply()
         _resolution.value = prefs.getString("resolution", null)?.let { runCatching { RecResolution.valueOf(it) }.getOrNull() } ?: RecResolution.FHD_1080
         _fps.value = prefs.getInt("fps", 30)
         _bitrateMbps.value = prefs.getInt("bitrate_mbps", 12)
@@ -84,7 +86,7 @@ object SettingsStore {
     fun setShape(v: OverlayShape) { _shape.value = v; prefs.edit().putString("shape", v.name).apply() }
     fun setMirrored(v: Boolean) { _mirrored.value = v; prefs.edit().putBoolean("mirrored", v).apply() }
     fun setLens(v: LensFacing) { _lens.value = v; prefs.edit().putString("lens", v.name).apply() }
-    fun setLocked(v: Boolean) { _locked.value = v; prefs.edit().putBoolean("locked", v).apply() }
+    fun setLocked(v: Boolean) { _locked.value = v }
     fun setResolution(v: RecResolution) { _resolution.value = v; prefs.edit().putString("resolution", v.name).apply() }
     fun setFps(v: Int) { _fps.value = v; prefs.edit().putInt("fps", v).apply() }
     fun setBitrateMbps(v: Int) { _bitrateMbps.value = v.coerceIn(2, 30); prefs.edit().putInt("bitrate_mbps", _bitrateMbps.value).apply() }

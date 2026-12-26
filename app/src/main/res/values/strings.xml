@@ -11,6 +11,7 @@
     <string name="btn_play">播放</string>
     <string name="btn_share">分享</string>
     <string name="saved_just_now">刚保存</string>
+    <string name="btn_unlock">解锁</string>
 
     <string name="section_perm">权限</string>
     <string name="section_overlay">浮窗</string>
