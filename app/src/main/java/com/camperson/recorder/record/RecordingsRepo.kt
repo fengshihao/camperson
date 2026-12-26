@@ -87,6 +87,19 @@ object RecordingsRepo {
             .onFailure { Toast.makeText(context, "分享失败", Toast.LENGTH_SHORT).show() }
     }
 
+    /** 批量分享(如发到抖音剪辑);系统分享面板中选目标应用。 */
+    fun shareMultiple(context: Context, uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        if (uris.size == 1) return share(context, uris[0])
+        val send = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+            type = "video/mp4"
+            putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris.map { grantable(context, it) }))
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { context.startActivity(Intent.createChooser(send, "分享 ${uris.size} 个录像")) }
+            .onFailure { Toast.makeText(context, "分享失败", Toast.LENGTH_SHORT).show() }
+    }
+
     /** API<29 录像落在 app 私有目录,是 file:// URI;跨应用访问必须转成 FileProvider content://。 */
     private fun grantable(context: Context, uri: Uri): Uri =
         if (uri.scheme == "file") {
@@ -95,12 +108,13 @@ object RecordingsRepo {
             }.getOrDefault(uri)
         } else uri
 
-    fun delete(context: Context, uri: Uri, done: () -> Unit) {
+    fun deleteAll(context: Context, uris: List<Uri>, done: () -> Unit) {
+        if (uris.isEmpty()) return done()
         Thread {
-            val ok = runCatching { context.contentResolver.delete(uri, null, null) > 0 }.getOrDefault(false)
+            val ok = uris.count { u -> runCatching { context.contentResolver.delete(u, null, null) > 0 }.getOrDefault(false) }
             android.os.Handler(context.mainLooper).post {
-                if (ok) Toast.makeText(context, "已删除", Toast.LENGTH_SHORT).show()
-                else Toast.makeText(context, "删除失败(可能需要系统确认)", Toast.LENGTH_SHORT).show()
+                if (ok == uris.size) Toast.makeText(context, "已删除 ${ok} 个", Toast.LENGTH_SHORT).show()
+                else Toast.makeText(context, "已删除 $ok/${uris.size} 个(其余需系统确认)", Toast.LENGTH_SHORT).show()
                 done()
             }
         }.start()

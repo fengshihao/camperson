@@ -37,6 +37,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
     private var pendingStartWithOverlay = true
 
+    // 录像多选模式(批量分享/删除)
+    private var selecting = false
+    private val selectedUris = mutableSetOf<Uri>()
+
     private val mediaProjectionManager by lazy { getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager }
 
     // ---------- 权限 ----------
@@ -107,18 +111,65 @@ class MainActivity : AppCompatActivity() {
         binding.recordingsContainer.removeAllViews()
         val items = RecordingsRepo.items
         binding.recordingsEmpty.visibility = if (items.isEmpty()) View.VISIBLE else View.GONE
+        binding.btnMultiSelect.visibility = if (items.isEmpty()) View.GONE else View.VISIBLE
+        binding.btnMultiSelect.text = if (selecting) "退出多选" else "多选"
+        binding.batchBar.visibility = if (selecting) View.VISIBLE else View.GONE
+        binding.btnBatchShare.text = "分享(${selectedUris.size})"
+        binding.btnBatchDelete.text = "删除(${selectedUris.size})"
+        binding.btnBatchShare.isEnabled = selectedUris.isNotEmpty()
+        binding.btnBatchDelete.isEnabled = selectedUris.isNotEmpty()
+        binding.btnBatchShare.alpha = if (selectedUris.isNotEmpty()) 1f else 0.4f
+        binding.btnBatchDelete.alpha = if (selectedUris.isNotEmpty()) 1f else 0.4f
+
         items.forEach { item ->
             val row = layoutInflater.inflate(R.layout.item_recording, binding.recordingsContainer, false)
             row.findViewById<TextView>(R.id.item_name).text = item.displayName
             row.findViewById<TextView>(R.id.item_meta).text = item.meta
-            row.setOnClickListener { RecordingsRepo.play(this, item.uri) }   // 整行点击 = 播放
-            row.findViewById<TextView>(R.id.item_play).setOnClickListener { RecordingsRepo.play(this, item.uri) }
-            row.findViewById<TextView>(R.id.item_share).setOnClickListener { RecordingsRepo.share(this, item.uri) }
-            row.findViewById<TextView>(R.id.item_delete).setOnClickListener {
-                RecordingsRepo.delete(this, item.uri) { RecordingsRepo.refresh(this) { renderRecordings() } }
+            val check = row.findViewById<android.widget.CheckBox>(R.id.item_check)
+            if (selecting) {
+                check.visibility = View.VISIBLE
+                check.isChecked = item.uri in selectedUris
+                check.isClickable = false   // CheckBox 不可自行点击,事件透传给整行,否则会吞掉选择联动
+                check.isFocusable = false
+                row.findViewById<TextView>(R.id.item_play).visibility = View.GONE
+                row.findViewById<TextView>(R.id.item_share).visibility = View.GONE
+                row.findViewById<TextView>(R.id.item_delete).visibility = View.GONE
+                row.setOnClickListener {
+                    if (item.uri in selectedUris) selectedUris.remove(item.uri) else selectedUris.add(item.uri)
+                    renderRecordings()
+                }
+            } else {
+                row.setOnClickListener { RecordingsRepo.play(this, item.uri) }   // 整行点击 = 播放
+                row.setOnLongClickListener {   // 长按直接进入多选并选中该条
+                    selecting = true
+                    selectedUris.add(item.uri)
+                    renderRecordings()
+                    true
+                }
+                row.findViewById<TextView>(R.id.item_play).setOnClickListener { RecordingsRepo.play(this, item.uri) }
+                row.findViewById<TextView>(R.id.item_share).setOnClickListener { RecordingsRepo.share(this, item.uri) }
+                row.findViewById<TextView>(R.id.item_delete).setOnClickListener { confirmDelete(listOf(item)) }
             }
             binding.recordingsContainer.addView(row)
         }
+    }
+
+    /** 删除确认(单个/批量共用)。 */
+    private fun confirmDelete(toDelete: List<RecordingsRepo.Item>) {
+        val msg = if (toDelete.size == 1) "删除「${toDelete[0].displayName}」?此操作不可恢复。"
+                  else "删除选中的 ${toDelete.size} 个视频?此操作不可恢复。"
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("删除视频")
+            .setMessage(msg)
+            .setPositiveButton("删除") { _, _ ->
+                RecordingsRepo.deleteAll(this, toDelete.map { it.uri }) {
+                    selectedUris.clear()
+                    selecting = false
+                    RecordingsRepo.refresh(this) { renderRecordings() }
+                }
+            }
+            .setNegativeButton("取消", null)
+            .show()
     }
 
     // ---------- 开始/停止按钮 ----------
@@ -135,6 +186,20 @@ class MainActivity : AppCompatActivity() {
         binding.btnOverlayOnly.setOnClickListener { startOverlayOnly() }
         binding.btnStopAll.setOnClickListener {
             CaptureService.send(this, CaptureService.ACTION_EXIT_ALL)   // 存盘+关浮窗+释放投屏+退出
+        }
+
+        // 录像多选批量操作
+        binding.btnMultiSelect.setOnClickListener {
+            selecting = !selecting
+            if (!selecting) selectedUris.clear()
+            renderRecordings()
+        }
+        binding.btnBatchShare.setOnClickListener {
+            if (selectedUris.isNotEmpty()) RecordingsRepo.shareMultiple(this, selectedUris.toList())
+        }
+        binding.btnBatchDelete.setOnClickListener {
+            val toDelete = RecordingsRepo.items.filter { it.uri in selectedUris }
+            if (toDelete.isNotEmpty()) confirmDelete(toDelete)
         }
     }
 
