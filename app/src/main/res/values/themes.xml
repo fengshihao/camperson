@@ -6,6 +6,15 @@
         <item name="android:windowLightStatusBar">true</item>
     </style>
 
+    <!-- 桌面启动跳板:完全透明、无动画,功能等同普通 Activity(NoDisplay 在荣耀上拉不起 for-result 授权框) -->
+    <style name="Theme.Camperson.Translucent" parent="Theme.Camperson">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:windowNoTitle">true</item>
+    </style>
+
     <!-- 紧凑开关组按钮 -->
     <style name="CompactToggle" parent="Widget.Material3.Button.OutlinedButton">
         <item name="android:layout_height">36dp</item>

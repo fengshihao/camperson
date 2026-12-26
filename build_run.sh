@@ -11,8 +11,8 @@ echo "▸ 编译..."
 echo "▸ 安装..."
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 
-echo "▸ 启动主页面..."
+echo "▸ 启动浮窗入口..."
 adb shell am force-stop com.camperson.recorder
-adb shell am start -n com.camperson.recorder/.MainActivity
+adb shell am start -n com.camperson.recorder/.BootActivity
 
 echo "✓ 完成"

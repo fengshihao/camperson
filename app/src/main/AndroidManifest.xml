@@ -25,15 +25,24 @@
         android:theme="@style/Theme.Camperson"
         tools:targetApi="34">
 
+        <!-- 桌面启动跳板:完全透明,看不到页面;必须用 AppCompat 系主题(NoDisplay 会崩,
+             且荣耀 ROM 上 NoDisplay 拉不起 for-result 授权框) -->
         <activity
-            android:name=".MainActivity"
+            android:name=".BootActivity"
+            android:excludeFromRecents="true"
             android:exported="true"
-            android:launchMode="singleTask">
+            android:theme="@style/Theme.Camperson.Translucent">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- 配置页:从浮窗控制菜单 ⚙ / 通知栏进入 -->
+        <activity
+            android:name=".MainActivity"
+            android:exported="false"
+            android:launchMode="singleTask" />
 
         <service
             android:name=".CaptureService"

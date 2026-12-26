@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- 形状:方框 + 圆环(窗口形状切换:圆/圆角/方) -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp" android:height="24dp"
     android:viewportWidth="24" android:viewportHeight="24">
     <path android:strokeColor="#FFFFFF" android:strokeWidth="2" android:fillColor="#00000000"
-        android:pathData="M6,4 L18,4 A2,2 0 0 1 20,6 L20,18 A2,2 0 0 1 18,20 L6,20 A2,2 0 0 1 4,18 L4,6 A2,2 0 0 1 6,4 Z"/>
-    <path android:fillColor="#FFFFFF" android:pathData="M12,9 m-3,0 a3,3 0 1 1 6,0 a3,3 0 1 1 -6,0"/>
+        android:pathData="M4.5,12.5 L11.5,12.5 A1,1 0 0 1 12.5,13.5 L12.5,19.5 A1,1 0 0 1 11.5,20.5 L4.5,20.5 A1,1 0 0 1 3.5,19.5 L3.5,13.5 A1,1 0 0 1 4.5,12.5 Z"/>
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="2" android:fillColor="#00000000"
+        android:pathData="M15.5,3.5 a5,5 0 1 0 0.02,0 Z"/>
 </vector>

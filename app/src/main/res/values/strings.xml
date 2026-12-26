@@ -5,7 +5,7 @@
     <string name="tagline">前置摄像头浮窗 + 屏幕录制,一键生成教学视频</string>
 
     <string name="btn_start_tutorial">开始教学录制</string>
-    <string name="btn_start_tutorial_desc">浮窗摄像头 + 录屏一起开,3 秒倒计时后开始</string>
+    <string name="btn_start_tutorial_desc">打开浮窗和控制菜单,点浮窗菜单上的红色键开始录制</string>
     <string name="btn_record_only">仅录屏(不带浮窗)</string>
     <string name="btn_overlay_only">仅开启浮窗摄像头</string>
     <string name="btn_stop_all">全部停止</string>
@@ -39,6 +39,6 @@
     <string name="label_countdown">开始前 3 秒倒计时</string>
 
     <string name="hint_gesture">手势:单指拖动 · 双指捏合缩放 · 右下角手柄精确缩放 · 单击浮窗展开控制条 · 双击最小化暂未启用</string>
-    <string name="recording_note">录制中点按浮窗会临时显示控制条(会进入视频,3 秒自动隐藏)</string>
+    <string name="recording_note">控制菜单不会录进视频;录制中随时点浮窗唤出菜单,红色键暂停/继续</string>
     <string name="countdown_hint">即将开始录制,请切换到要演示的应用…</string>
 </resources>

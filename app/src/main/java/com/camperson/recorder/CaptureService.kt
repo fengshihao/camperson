@@ -5,7 +5,10 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.hardware.display.VirtualDisplay
 import android.media.projection.MediaProjection
@@ -44,6 +47,7 @@ class CaptureService : LifecycleService() {
         const val EXTRA_PROJECTION = "projection_data"
         const val EXTRA_WITH_OVERLAY = "with_overlay"
         const val EXTRA_MIC = "mic"
+        const val EXTRA_AUTO_START = "auto_start"   // false = 就绪模式:浮窗+投屏就绪,不开录
 
         private const val CHANNEL_ID = "capture"
         private const val NOTIF_ID = 1001
@@ -51,7 +55,7 @@ class CaptureService : LifecycleService() {
         fun startOverlay(context: android.content.Context) =
             context.startForegroundService(Intent(context, CaptureService::class.java).setAction(ACTION_START_OVERLAY))
 
-        fun startRecording(context: android.content.Context, resultCode: Int, data: Intent, withOverlay: Boolean, mic: Boolean) =
+        fun startRecording(context: android.content.Context, resultCode: Int, data: Intent, withOverlay: Boolean, mic: Boolean, autoStart: Boolean = true) =
             context.startForegroundService(
                 Intent(context, CaptureService::class.java)
                     .setAction(ACTION_START_RECORDING)
@@ -59,6 +63,7 @@ class CaptureService : LifecycleService() {
                     .putExtra(EXTRA_PROJECTION, data)
                     .putExtra(EXTRA_WITH_OVERLAY, withOverlay)
                     .putExtra(EXTRA_MIC, mic)
+                    .putExtra(EXTRA_AUTO_START, autoStart)
             )
 
         fun send(context: android.content.Context, action: String) =
@@ -74,6 +79,35 @@ class CaptureService : LifecycleService() {
     private var micTypeBlocked = false
     private var micInUse = false            // 本次录制是否实际启用麦克风
 
+    /** 息屏自动暂停、回到工作自动续录同一文件;只续「因息屏而暂停」的,手动暂停不受影响。 */
+    private var pausedByScreenOff = false
+    private val screenStateReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.action) {
+                Intent.ACTION_SCREEN_OFF ->
+                    if (SettingsStore.recState.value == RecState.RECORDING && recorderCtl?.pause() == true) {
+                        pausedByScreenOff = true
+                        SettingsStore.setRecState(RecState.PAUSED)
+                        android.util.Log.d(TAG, "screen off, auto pause")
+                    }
+                Intent.ACTION_SCREEN_ON -> if (pausedByScreenOff) {   // 无锁屏设备:亮屏即续
+                    val km = getSystemService(KEYGUARD_SERVICE) as android.app.KeyguardManager
+                    if (!km.isKeyguardLocked) resumeAfterScreenOn()
+                }
+                Intent.ACTION_USER_PRESENT -> resumeAfterScreenOn()   // 有锁屏设备:解锁后续录
+            }
+        }
+    }
+
+    private fun resumeAfterScreenOn() {
+        if (!pausedByScreenOff) return
+        pausedByScreenOff = false
+        if (SettingsStore.recState.value == RecState.PAUSED && recorderCtl?.resume() == true) {
+            SettingsStore.setRecState(RecState.RECORDING)
+            android.util.Log.d(TAG, "screen on, auto resume")
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         android.util.Log.d(TAG, "service onCreate")
@@ -88,6 +122,10 @@ class CaptureService : LifecycleService() {
             return
         }
         observeState()
+        val screenFilter = IntentFilter(Intent.ACTION_SCREEN_OFF)
+        screenFilter.addAction(Intent.ACTION_SCREEN_ON)
+        screenFilter.addAction(Intent.ACTION_USER_PRESENT)
+        registerReceiver(screenStateReceiver, screenFilter)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -127,6 +165,7 @@ class CaptureService : LifecycleService() {
     }
 
     private fun toastSafely(msg: String) = runCatching {
+        FileLog.append(this, "toast: $msg")   // ROM 屏蔽了应用 logcat,失败信息落文件便于排查
         android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_LONG).show()
     }
 
@@ -200,17 +239,25 @@ class CaptureService : LifecycleService() {
         }, android.os.Handler(android.os.Looper.getMainLooper()))
         projection = mp
         SettingsStore.setProjectionReady(true)
-        // 虚拟屏整个投屏会话只建一次,后续每段只绑/解 surface(释放即触发系统回收投屏)
-        screenDisplay = RecordingController.createDisplay(this, mp)
+        // 虚拟屏不在这里提前建:就绪模式下空挂几秒再绑 surface 会导致首段 start 失败(荣耀实测)。
+        // 改为第一段开录时创建(见 startSegment / 下方 RecordingController 构造),创建后跨段复用不释放。
 
         // 浮窗只有在 camera 类型真正获批时才创建,否则 CameraX 绑定会失败并连锁关掉服务
         val cameraAllowed = (activeFgsTypes and ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA) != 0
-        if (wantOverlay && cameraAllowed) startOverlayIfPossible()
-        else if (wantOverlay) toastSafely("后台启动受限,浮窗摄像头未能开启,本次仅录屏")
+        val autoStart = intent.getBooleanExtra(EXTRA_AUTO_START, true)
+        if (wantOverlay && cameraAllowed) {
+            startOverlayIfPossible()
+            // 就绪模式:菜单直接打开,等用户点 ● (可选倒计时)后才真正开录
+            if (!autoStart) overlayCtl?.openActions()
+        } else if (wantOverlay) toastSafely("后台启动受限,浮窗摄像头未能开启,本次仅录屏")
         val micActive = mic && micOk && (activeFgsTypes and ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE) != 0
         micInUse = micActive
         if (mic && micOk && !micActive) toastSafely("后台启动受限,本次录制无声")
 
+        if (!autoStart) {   // 就绪模式到此为止:投屏已就绪,recState 保持 IDLE
+            startForegroundInternal()
+            return
+        }
         val ctl = RecordingController(this, mp, screenDisplay ?: RecordingController.createDisplay(this, mp).also { screenDisplay = it },
             micActive) { SettingsStore.setRecState(RecState.IDLE) }
         if (ctl.start()) {
@@ -238,6 +285,7 @@ class CaptureService : LifecycleService() {
 
     /** ⏹ 结束本段:保存 MP4;投屏与浮窗保留,可立刻 ⏺ 开下一段。 */
     private fun stopSegment() {
+        pausedByScreenOff = false
         recorderCtl?.stop()
         recorderCtl = null
         SettingsStore.setRecState(RecState.IDLE)
@@ -271,6 +319,7 @@ class CaptureService : LifecycleService() {
     private fun onProjectionRevoked(mp: MediaProjection) {
         if (projection !== mp) return
         android.util.Log.d(TAG, "projection revoked by system")
+        pausedByScreenOff = false
         recorderCtl?.stop()
         recorderCtl = null
         SettingsStore.setRecState(RecState.IDLE)
@@ -281,6 +330,7 @@ class CaptureService : LifecycleService() {
     /** ✕ 确认后:保存当前录制 → 关浮窗 → 释放投屏 → 退出服务。 */
     private fun exitAll() {
         android.util.Log.d(TAG, "exitAll called")
+        pausedByScreenOff = false
         recorderCtl?.stop()
         recorderCtl = null
         SettingsStore.setRecState(RecState.IDLE)
@@ -416,6 +466,7 @@ class CaptureService : LifecycleService() {
 
     override fun onDestroy() {
         android.util.Log.w(TAG, "service onDestroy", Throwable("trace"))
+        runCatching { unregisterReceiver(screenStateReceiver) }
         overlayCtl?.destroy()
         overlayCtl = null
         recorderCtl?.stop()

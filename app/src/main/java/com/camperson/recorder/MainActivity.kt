@@ -34,6 +34,28 @@ import kotlinx.coroutines.launch
 
 class MainActivity : AppCompatActivity() {
 
+    companion object {
+        const val EXTRA_OPEN_CONFIG = "open_config"   // 从浮窗菜单 ⚙ 进入:只当配置页,不触发桌面启动流程
+
+        fun openConfig(context: android.content.Context) {
+            context.startActivity(
+                Intent(context, MainActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    .putExtra(EXTRA_OPEN_CONFIG, true)
+            )
+        }
+
+        /** 系统授权框固定只给「整个屏幕」:单应用路径会触发后台 FGS 的 camera/mic 限制(已修过的 bug)。 */
+        fun wholeScreenConsentIntent(activity: Activity): Intent {
+            val mpm = activity.getSystemService(android.content.Context.MEDIA_PROJECTION_SERVICE)
+                as android.media.projection.MediaProjectionManager
+            return if (Build.VERSION.SDK_INT >= 34)
+                mpm.createScreenCaptureIntent(android.media.projection.MediaProjectionConfig.createConfigForDefaultDisplay())
+            else
+                mpm.createScreenCaptureIntent()
+        }
+    }
+
     private lateinit var binding: ActivityMainBinding
     private var pendingStartWithOverlay = true
 
@@ -60,12 +82,15 @@ class MainActivity : AppCompatActivity() {
     private val screenCaptureConsent = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == Activity.RESULT_OK && result.data != null) {
             val withOverlay = pendingStartWithOverlay
-            // onActivityResult 在 onResume 之前派发,此刻状态是 STARTED 而非 RESUMED——
-            // 判 RESUMED 会把正常路径也拦掉(倒计时从不出现的 bug)。
-            // 这里判「可见」:被系统切走(如旧的选单应用场景,Activity 已 STOPPED)才跳过倒计时。
+            // 教学路径:授权后只进入「浮窗就绪」状态,录制由浮窗菜单上的 ● 触发(倒计时在那时才跑);
+            // 仅录屏路径:授权后立即开录,保留 3 秒倒计时避免把点按钮录进去。
+            // onActivityResult 在 onResume 之前派发,判「可见(STARTED)」而非 RESUMED。
             val visible = lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
-            if (SettingsStore.countdown.value && visible) countdownThenStart(result.resultCode, result.data!!, withOverlay)
-            else launchRecording(result.resultCode, result.data!!, withOverlay)
+            if (!withOverlay && SettingsStore.countdown.value && visible) countdownThenStart(result.resultCode, result.data!!)
+            else {
+                launchRecording(result.resultCode, result.data!!, withOverlay, autoStart = !withOverlay)
+                if (withOverlay) finish()   // 浮窗+菜单已就绪:回到桌面,浮窗留在屏幕上
+            }
         } else {
             toast("未授权屏幕录制")
         }
@@ -86,6 +111,7 @@ class MainActivity : AppCompatActivity() {
         setupActionButtons()
         setupSettingsWidgets()
         observeLiveState()
+        // 桌面图标启动走 BootActivity 跳板(不可见,直接进浮窗就绪);这里只是配置页
     }
 
     /** 录制/浮窗状态变化时实时刷新界面(如从通知栏停止)。 */
@@ -229,14 +255,8 @@ class MainActivity : AppCompatActivity() {
         screenCaptureConsent.launch(createScreenCaptureIntent())
     }
 
-    /** 系统授权框默认让用户在「整个屏幕 / 单个应用」里选;教学录屏固定只给整个屏幕,
-     *  「单个应用」路径会在系统切走应用后触发后台 FGS 的 camera/mic 限制(已修过的那个 bug)。 */
-    private fun createScreenCaptureIntent(): Intent =
-        if (Build.VERSION.SDK_INT >= 34) {
-            mediaProjectionManager.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay())
-        } else {
-            mediaProjectionManager.createScreenCaptureIntent()   // Android 14 以下本来就没有单应用选项
-        }
+    /** 系统授权框固定整个屏幕(原因见 wholeScreenConsentIntent 注释)。 */
+    private fun createScreenCaptureIntent(): Intent = wholeScreenConsentIntent(this)
 
     private fun startOverlayOnly() {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
@@ -256,7 +276,7 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
-    private fun countdownThenStart(resultCode: Int, data: Intent, withOverlay: Boolean) {
+    private fun countdownThenStart(resultCode: Int, data: Intent) {
         val dialog = AlertDialog.Builder(this)
             .setView(R.layout.dialog_countdown)
             .setCancelable(false)
@@ -269,14 +289,14 @@ class MainActivity : AppCompatActivity() {
                 delay(1000)
             }
             dialog.dismiss()
-            launchRecording(resultCode, data, withOverlay)
+            launchRecording(resultCode, data, withOverlay = false, autoStart = true)
         }
     }
 
-    private fun launchRecording(resultCode: Int, data: Intent, withOverlay: Boolean) {
+    private fun launchRecording(resultCode: Int, data: Intent, withOverlay: Boolean, autoStart: Boolean) {
         val mic = SettingsStore.micEnabled.value && ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-        CaptureService.startRecording(this, resultCode, data, withOverlay, mic)
-        if (withOverlay) toast("开始录制:浮窗已就绪,切去你想演示的应用吧")
+        CaptureService.startRecording(this, resultCode, data, withOverlay, mic, autoStart)
+        if (withOverlay) toast("浮窗已就绪:点浮窗菜单上的红色键开始录制")
         else toast("开始录制屏幕")
     }
 
@@ -388,7 +408,7 @@ class MainActivity : AppCompatActivity() {
 
         val recActive = SettingsStore.recState.value != RecState.IDLE
         val overlayActive = SettingsStore.overlayActive.value
-        binding.btnStartTutorial.isEnabled = !recActive
+        binding.btnStartTutorial.isEnabled = !recActive && !overlayActive   // 浮窗已就绪时无需再进
         binding.btnRecordOnly.isEnabled = !recActive
         binding.btnOverlayOnly.isEnabled = !overlayActive
         binding.btnStopAll.visibility = if (recActive || overlayActive) View.VISIBLE else View.GONE
@@ -396,6 +416,7 @@ class MainActivity : AppCompatActivity() {
         binding.statusLine.text = when {
             recActive && overlayActive -> "● 录制中 · 浮窗运行中"
             recActive -> "● 录制中"
+            overlayActive && SettingsStore.projectionReady.value -> "○ 浮窗就绪 · 点浮窗菜单上的 ● 开始录制"
             overlayActive -> "○ 浮窗摄像头运行中"
             else -> "待机"
         }

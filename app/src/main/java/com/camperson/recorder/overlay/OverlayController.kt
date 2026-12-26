@@ -26,6 +26,7 @@ import com.camperson.recorder.R
 import com.camperson.recorder.databinding.OverlayActionsBinding
 import com.camperson.recorder.databinding.OverlayCameraBinding
 import com.camperson.recorder.databinding.OverlayConfirmBinding
+import com.camperson.recorder.databinding.OverlayCountdownBinding
 import com.camperson.recorder.settings.LensFacing
 import com.camperson.recorder.settings.OverlayShape
 import com.camperson.recorder.settings.RecState
@@ -38,10 +39,11 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * 前置摄像头浮窗:拖动 / 捏合缩放 / 右下角手柄缩放 / 双击唤出外置工具条 / 最小化成圆球 / 锁定穿透。
- * 工具条是独立系统窗口(overlay_actions.xml),固定按钮尺寸,不随浮窗缩小,
- * 浮窗再小也清晰可点;默认出现在浮窗上方,放不下则下方,水平居中并夹在屏幕内。
- * 录制中工具条自动隐藏(避免出现在视频里),双击唤起并在 3 秒后自动收起。
+ * 前置摄像头浮窗:拖动 / 捏合缩放 / 右下角手柄缩放 / 单击唤出外置工具条 / 最小化成圆球 / 锁定穿透。
+ * 工具条是独立系统窗口(overlay_actions.xml),FLAG_SECURE 不进录屏,固定按钮尺寸不随浮窗缩小,
+ * 默认浮窗上方、放不下则下方、水平居中夹在屏幕内;第一页主控(开始/暂停/结束/配置/退出),
+ * 第二页配置(镜像/前后摄/锁定/最小化/形状/透明度/大小)。
+ * 点 ● 开始录制可选 3 秒倒计时(独立 FLAG_SECURE 浮层,方便切到目标应用)。
  */
 class OverlayController(
     private val service: CaptureService,
@@ -61,6 +63,13 @@ class OverlayController(
     private val confirmBinding = OverlayConfirmBinding.inflate(android.view.LayoutInflater.from(service))
     private val confirmParams = WindowManager.LayoutParams()
     private var confirmShown = false
+
+    private val countBinding = OverlayCountdownBinding.inflate(android.view.LayoutInflater.from(service))
+    private val countParams = WindowManager.LayoutParams()
+    private var countingDown = false
+    private val cdHandler = android.os.Handler(android.os.Looper.getMainLooper())
+
+    private var sizeDragging = false
 
     private var screenW = 0
     private var screenH = 0
@@ -137,7 +146,7 @@ class OverlayController(
         applyVisuals()
     }
 
-    /** 外置工具条:独立窗口,仅双击浮窗时临时挂到 WindowManager。 */
+    /** 外置工具条:独立窗口(FLAG_SECURE,不进视频)。第一页主控,第二页配置。 */
     private fun setupActions() {
         actionsParams.type = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
         actionsParams.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
@@ -146,16 +155,19 @@ class OverlayController(
         actionsParams.gravity = Gravity.TOP or Gravity.START
         actionsParams.width = WindowManager.LayoutParams.WRAP_CONTENT
         actionsParams.height = WindowManager.LayoutParams.WRAP_CONTENT
+        // 控制菜单是给操作者的:FLAG_SECURE 让系统屏幕采集(录屏/截屏)跳过本窗口
+        actionsParams.flags = actionsParams.flags or WindowManager.LayoutParams.FLAG_SECURE
 
-        // 红色键三态:录制中=暂停(同文件) / 暂停中=继续(同文件) / 本段结束=开新一段(新文件)
+        // 红色键三态:待录=开始录制(可选倒计时) / 录制中=暂停(同文件) / 暂停中=继续(同文件)
         actionsBinding.btnPause.setOnClickListener {
             when (SettingsStore.recState.value) {
                 RecState.RECORDING, RecState.PAUSED ->
                     CaptureService.send(context, CaptureService.ACTION_TOGGLE_PAUSE)
                 RecState.IDLE ->
-                    if (SettingsStore.projectionReady.value)
-                        CaptureService.send(context, CaptureService.ACTION_START_SEGMENT)
-                    else {
+                    if (SettingsStore.projectionReady.value) {
+                        val start: () -> Unit = { CaptureService.send(context, CaptureService.ACTION_START_SEGMENT) }
+                        if (SettingsStore.countdown.value) showCountdown(start) else start()
+                    } else {
                         android.widget.Toast.makeText(context, "录屏授权已失效,请回应用内重新开始", android.widget.Toast.LENGTH_SHORT).show()
                         context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                     }
@@ -166,27 +178,30 @@ class OverlayController(
             CaptureService.send(context, CaptureService.ACTION_STOP_RECORDING)
             resetHideTimer()
         }
-        actionsBinding.btnMirror.setOnClickListener { SettingsStore.setMirrored(!SettingsStore.mirrored.value); resetHideTimer() }
-        actionsBinding.btnShape.setOnClickListener {
-            val next = when (SettingsStore.shape.value) {
-                OverlayShape.CIRCLE -> OverlayShape.ROUNDED
-                OverlayShape.ROUNDED -> OverlayShape.SQUARE
-                OverlayShape.SQUARE -> OverlayShape.CIRCLE
-            }
-            SettingsStore.setShape(next)
+        // ⚙ 进配置页 / 「完成」回主控页 / 「更多设置」打开应用配置页
+        actionsBinding.btnConfig.setOnClickListener { flipConfigPage(); resetHideTimer() }
+        actionsBinding.btnConfigDone.setOnClickListener { flipConfigPage(); resetHideTimer() }
+        actionsBinding.btnMoreSettings.setOnClickListener {
+            MainActivity.openConfig(context)
             resetHideTimer()
         }
-        actionsBinding.btnFlip.setOnClickListener {
-            SettingsStore.setLens(if (SettingsStore.lens.value == LensFacing.FRONT) LensFacing.BACK else LensFacing.FRONT)
-            resetHideTimer()
-        }
-        actionsBinding.btnMinimize.setOnClickListener { toggleBubble(); resetHideTimer() }
-        actionsBinding.btnLock.setOnClickListener { SettingsStore.setLocked(!SettingsStore.locked.value); resetHideTimer() }
         // ✕:有录制或投屏时先确认(停止录制并整体退出);纯浮窗浏览时直接关
         actionsBinding.btnClose.setOnClickListener {
             val risky = SettingsStore.recState.value != RecState.IDLE || SettingsStore.projectionReady.value
             if (risky) showConfirm() else onClosed()
         }
+
+        // ---- 配置页 ----
+        actionsBinding.btnMirror.setOnClickListener { SettingsStore.setMirrored(!SettingsStore.mirrored.value); resetHideTimer() }
+        actionsBinding.btnFlip.setOnClickListener {
+            SettingsStore.setLens(if (SettingsStore.lens.value == LensFacing.FRONT) LensFacing.BACK else LensFacing.FRONT)
+            resetHideTimer()
+        }
+        actionsBinding.btnLock.setOnClickListener { SettingsStore.setLocked(!SettingsStore.locked.value); resetHideTimer() }
+        actionsBinding.btnMinimize.setOnClickListener { toggleBubble(); resetHideTimer() }
+        actionsBinding.btnShapeCircle.setOnClickListener { SettingsStore.setShape(OverlayShape.CIRCLE); resetHideTimer() }
+        actionsBinding.btnShapeRounded.setOnClickListener { SettingsStore.setShape(OverlayShape.ROUNDED); resetHideTimer() }
+        actionsBinding.btnShapeSquare.setOnClickListener { SettingsStore.setShape(OverlayShape.SQUARE); resetHideTimer() }
 
         actionsBinding.opacityBar.max = 100
         actionsBinding.opacityBar.progress = (SettingsStore.opacity.value * 100).toInt()
@@ -198,7 +213,59 @@ class OverlayController(
             override fun onStopTrackingTouch(sb: android.widget.SeekBar?) { resetHideTimer() }
         })
 
+        actionsBinding.sizeBar.max = 100
+        actionsBinding.sizeBar.progress = scaleToProgress(SettingsStore.windowScale.value)
+        actionsBinding.sizeBar.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: android.widget.SeekBar?, progress: Int, fromUser: Boolean) {
+                if (fromUser) SettingsStore.setWindowScale(0.12f + 0.48f * progress / 100f)
+            }
+            override fun onStartTrackingTouch(sb: android.widget.SeekBar?) { sizeDragging = true; resetHideTimer() }
+            override fun onStopTrackingTouch(sb: android.widget.SeekBar?) { sizeDragging = false; resetHideTimer() }
+        })
+
         applyVisuals()
+    }
+
+    private fun flipConfigPage() {
+        val toConfig = actionsBinding.actionsPage2.visibility != View.VISIBLE
+        actionsBinding.actionsPage1.visibility = if (toConfig) View.GONE else View.VISIBLE
+        actionsBinding.actionsPage2.visibility = if (toConfig) View.VISIBLE else View.GONE
+        if (actionsShown) {   // 页面尺寸变了,重新定位
+            positionActions()
+            runCatching { wm.updateViewLayout(actionsBinding.root, actionsParams) }
+        }
+    }
+
+    /** ⏺ 开始录制前的 3 秒倒计时:全屏透明浮层(FLAG_SECURE 不录进视频,不可触摸),
+     *  给用户时间切到要演示的应用;倒计时结束再真正开录。 */
+    private fun showCountdown(onDone: () -> Unit) {
+        if (countingDown) return
+        countingDown = true
+        countParams.type = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+        countParams.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+            WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED or
+            WindowManager.LayoutParams.FLAG_SECURE
+        countParams.format = PixelFormat.TRANSLUCENT
+        countParams.gravity = Gravity.CENTER
+        countParams.width = WindowManager.LayoutParams.MATCH_PARENT
+        countParams.height = WindowManager.LayoutParams.MATCH_PARENT
+        var n = 3
+        countBinding.countdownNum.text = n.toString()
+        runCatching { wm.addView(countBinding.root, countParams) }
+        fun tick() {
+            n--
+            if (n > 0) {
+                countBinding.countdownNum.text = n.toString()
+                cdHandler.postDelayed({ tick() }, 1000)
+            } else {
+                runCatching { wm.removeView(countBinding.root) }
+                countingDown = false
+                onDone()
+            }
+        }
+        cdHandler.postDelayed({ tick() }, 1000)
     }
 
     /** ✕ 确认弹窗:独立窗口,屏幕居中。 */
@@ -210,6 +277,7 @@ class OverlayController(
         confirmParams.gravity = Gravity.TOP or Gravity.START
         confirmParams.width = WindowManager.LayoutParams.WRAP_CONTENT
         confirmParams.height = WindowManager.LayoutParams.WRAP_CONTENT
+        confirmParams.flags = confirmParams.flags or WindowManager.LayoutParams.FLAG_SECURE
 
         confirmBinding.btnCancel.setOnClickListener {
             hideConfirm()
@@ -284,8 +352,13 @@ class OverlayController(
 
     private fun observeSettings() {
         val scope = service.lifecycleScope
-        scope.launch { SettingsStore.windowScale.collect { updateWindowSize() } }
-        scope.launch { SettingsStore.shape.collect { applyVisuals(); updateWindowSize() } }
+        scope.launch { SettingsStore.windowScale.collect { updateWindowSize(); if (!sizeDragging) actionsBinding.sizeBar.progress = scaleToProgress(it) } }
+        scope.launch { SettingsStore.shape.collect {
+            applyVisuals(); updateWindowSize()
+            actionsBinding.btnShapeCircle.alpha = if (it == OverlayShape.CIRCLE) 1f else 0.45f
+            actionsBinding.btnShapeRounded.alpha = if (it == OverlayShape.ROUNDED) 1f else 0.45f
+            actionsBinding.btnShapeSquare.alpha = if (it == OverlayShape.SQUARE) 1f else 0.45f
+        } }
         scope.launch { SettingsStore.opacity.collect { binding.previewView.alpha = it } }
         scope.launch { SettingsStore.mirrored.collect { applyVisuals() } }
         scope.launch { SettingsStore.locked.collect { applyLock() } }
@@ -293,6 +366,8 @@ class OverlayController(
         scope.launch { SettingsStore.projectionReady.collect { updateRecActions(SettingsStore.recState.value) } }
         scope.launch { SettingsStore.recState.collectLatest { st -> applyRecordingVisibility(st) } }
     }
+
+    private fun scaleToProgress(scale: Float): Int = (((scale - 0.12f) / 0.48f) * 100).toInt().coerceIn(0, 100)
 
     private fun applyVisuals() {
         binding.previewView.scaleX = if (SettingsStore.mirrored.value) -1f else 1f
@@ -314,22 +389,20 @@ class OverlayController(
         }
     }
 
-    /** 录制状态变化:更新红点/暂停按钮;刚开始录制先收起工具条,暂停/继续则刷新倒计时。 */
+    /** 录制状态变化:更新红点/暂停按钮;工具条已排除出录屏,开录不再强制收起。 */
     private fun applyRecordingVisibility(state: RecState) {
         binding.recDot.visibility = if (state != RecState.IDLE) View.VISIBLE else View.GONE
         updateRecActions(state)
-        if (state != RecState.IDLE && lastRecState == RecState.IDLE) hideActions()
+        if (state != RecState.IDLE && lastRecState == RecState.IDLE && Build.VERSION.SDK_INT < 34) hideActions()
         else if (actionsShown) resetHideTimer()
         lastRecState = state
     }
 
-    /** 红色键三态图标;录制/暂停中隐藏 镜像/形状,并显示结束本段的方块键。 */
+    /** 红色键三态图标 + 结束本段键显隐(其余低频项都在配置页)。 */
     private fun updateRecActions(state: RecState) {
         val rec = state != RecState.IDLE
         actionsBinding.btnPause.visibility = View.VISIBLE
         actionsBinding.btnStop.visibility = if (rec) View.VISIBLE else View.GONE
-        actionsBinding.btnMirror.visibility = if (rec) View.GONE else View.VISIBLE
-        actionsBinding.btnShape.visibility = if (rec) View.GONE else View.VISIBLE
         actionsBinding.btnPause.setImageResource(when (state) {
             RecState.RECORDING -> R.drawable.ic_pause
             RecState.PAUSED -> R.drawable.ic_play
@@ -338,7 +411,7 @@ class OverlayController(
         actionsBinding.btnPause.contentDescription = when (state) {
             RecState.RECORDING -> "暂停(继续时录同一个文件)"
             RecState.PAUSED -> "继续(录同一个文件)"
-            RecState.IDLE -> "开始新一段录制(新文件)"
+            RecState.IDLE -> "开始录制"
         }
         actionsBinding.btnStop.contentDescription = "结束本段,保存 MP4"
     }
@@ -354,6 +427,11 @@ class OverlayController(
             wm.addView(actionsBinding.root, actionsParams)
         }.onFailure { actionsShown = false }
         resetHideTimer()
+    }
+
+    /** 就绪模式(授权后不自动开录)由服务调用:浮窗出现的同时直接打开控制菜单,等用户点 ●。 */
+    fun openActions() {
+        binding.root.post { showActions() }
     }
 
     private fun hideActions() {
@@ -382,11 +460,12 @@ class OverlayController(
         actionsParams.y = y
     }
 
-    /** 录制中唤起的工具条 3 秒后自动收起;任意操作刷新倒计时。 */
+    /** API<34 的老设备无法排除出录屏,保留「录制中 3 秒自动收起」兜底;34+ 工具条不进视频,常驻。 */
     private fun resetHideTimer() {
         hideActionsRunnable?.let { binding.root.removeCallbacks(it) }
         hideActionsRunnable = null
         if (!actionsShown || SettingsStore.recState.value == RecState.IDLE) return
+        if (Build.VERSION.SDK_INT >= 34) return
         hideActionsRunnable = Runnable { hideActions() }.also { binding.root.postDelayed(it, 3000) }
     }
 
@@ -474,18 +553,13 @@ class OverlayController(
         true
     }
 
-    /** 双击:唤出/收起工具条;单击:收起(气泡状态下单击恢复)。 */
+    /** 单击:唤出/收起工具条(气泡状态下单击恢复)。onSingleTapConfirmed 带约 300ms 确认延迟,用于排除双击。 */
     private val gestureDetector by lazy {
         GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
-            override fun onDoubleTap(e: MotionEvent): Boolean {
+            override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
                 if (inBubble) { toggleBubble(); return true }
                 if (SettingsStore.locked.value) return true
                 if (actionsShown) hideActions() else showActions()
-                return true
-            }
-            override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
-                if (inBubble) { toggleBubble(); return true }
-                if (actionsShown) hideActions()
                 return true
             }
         })
@@ -521,6 +595,8 @@ class OverlayController(
     fun destroy() {
         android.util.Log.d(TAG, "overlay destroy() called", Throwable("trace"))
         hideActionsRunnable?.let { binding.root.removeCallbacks(it) }
+        cdHandler.removeCallbacksAndMessages(null)
+        if (countingDown) { runCatching { wm.removeView(countBinding.root) }; countingDown = false }
         hideActions()
         hideConfirm()
         runCatching { wm.removeView(binding.root) }
