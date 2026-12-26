@@ -6,6 +6,7 @@ import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.projection.MediaProjectionConfig
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.Build
@@ -55,7 +56,10 @@ class MainActivity : AppCompatActivity() {
     private val screenCaptureConsent = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == Activity.RESULT_OK && result.data != null) {
             val withOverlay = pendingStartWithOverlay
-            if (SettingsStore.countdown.value) countdownThenStart(result.resultCode, result.data!!, withOverlay)
+            // 选「单个应用」授权后系统会立刻切到目标应用,本 Activity 已不可见:
+            // 倒计时弹窗看不见,还会把 FGS 启动拖进后台受限窗口(while-in-use 拒绝 camera/mic 类型)。
+            val resumed = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+            if (SettingsStore.countdown.value && resumed) countdownThenStart(result.resultCode, result.data!!, withOverlay)
             else launchRecording(result.resultCode, result.data!!, withOverlay)
         } else {
             toast("未授权屏幕录制")
@@ -157,8 +161,17 @@ class MainActivity : AppCompatActivity() {
             toast("请打开「允许显示在其他应用上层」后返回")
             return
         }
-        screenCaptureConsent.launch(mediaProjectionManager.createScreenCaptureIntent())
+        screenCaptureConsent.launch(createScreenCaptureIntent())
     }
+
+    /** 系统授权框默认让用户在「整个屏幕 / 单个应用」里选;教学录屏固定只给整个屏幕,
+     *  「单个应用」路径会在系统切走应用后触发后台 FGS 的 camera/mic 限制(已修过的那个 bug)。 */
+    private fun createScreenCaptureIntent(): Intent =
+        if (Build.VERSION.SDK_INT >= 34) {
+            mediaProjectionManager.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay())
+        } else {
+            mediaProjectionManager.createScreenCaptureIntent()   // Android 14 以下本来就没有单应用选项
+        }
 
     private fun startOverlayOnly() {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {

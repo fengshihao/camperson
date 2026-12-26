@@ -65,6 +65,10 @@ class CaptureService : LifecycleService() {
     private var projection: MediaProjection? = null
     private var recorderCtl: RecordingController? = null
     private var overlayCtl: OverlayController? = null
+    private var activeFgsTypes = 0          // 最近一次成功 startForeground 携带的类型集合
+    private var cameraTypeBlocked = false   // 本实例内 camera 类型曾被系统拒绝(后台启动限制)
+    private var micTypeBlocked = false
+    private var micInUse = false            // 本次录制是否实际启用麦克风
 
     override fun onCreate() {
         super.onCreate()
@@ -94,8 +98,8 @@ class CaptureService : LifecycleService() {
         }
         try {
             when (intent.action) {
-                ACTION_START_OVERLAY -> startOverlayIfPossible()
-                ACTION_START_RECORDING -> startRecordingInternal(intent)
+                ACTION_START_OVERLAY -> { resetTypeBlocks(); startOverlayIfPossible() }
+                ACTION_START_RECORDING -> { resetTypeBlocks(); startRecordingInternal(intent) }
                 ACTION_STOP_OVERLAY -> { android.util.Log.d(TAG, "ACTION_STOP_OVERLAY"); removeOverlay() }
                 ACTION_STOP_RECORDING -> { android.util.Log.d(TAG, "ACTION_STOP_RECORDING"); stopRecording() }
                 ACTION_TOGGLE_PAUSE -> togglePause()
@@ -122,11 +126,16 @@ class CaptureService : LifecycleService() {
 
     // ---------------- 浮窗 ----------------
 
+    /** 用户从应用内主动发起的新一轮启动:解除上一次的降级记录,重新尝试申请 camera/mic 类型。 */
+    private fun resetTypeBlocks() {
+        cameraTypeBlocked = false
+        micTypeBlocked = false
+    }
+
     private fun startOverlayIfPossible() {
         if (overlayCtl != null) return
         if (!android.provider.Settings.canDrawOverlays(this)) {
             android.widget.Toast.makeText(this, "请先授予「显示在其他应用上层」权限", android.widget.Toast.LENGTH_LONG).show()
-            stopSelf()
             return
         }
         overlayCtl = OverlayController(this, getSystemService(WINDOW_SERVICE) as android.view.WindowManager) {
@@ -156,14 +165,19 @@ class CaptureService : LifecycleService() {
             stopSelf()
             return
         }
-        if (intent.getBooleanExtra(EXTRA_WITH_OVERLAY, false)) startOverlayIfPossible()
+        val wantOverlay = intent.getBooleanExtra(EXTRA_WITH_OVERLAY, false)
         val mic = intent.getBooleanExtra(EXTRA_MIC, true)
 
         val mpManager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+        val micOk = checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        val camOk = checkSelfPermission(android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED
         // Android 14+ 要求 getMediaProjection 之前,前台服务已带 mediaProjection 类型。
         // 此时 projection 还没拿到,必须显式声明(授权弹窗已在 Activity 完成,系统校验的是同意凭据)。
-        val micOk = checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        // 关键:录「单个应用」时系统会立刻切到目标应用,本服务是在后台被拉起的——
+        // Android 12+ 的 while-in-use 限制会直接拒绝 camera/microphone 类型并抛 SecurityException,
+        // 旧行为在这里整段失败(「启动失败,请重试」)。改为:申请时降级,保证录屏本身必定能启动。
         val extraTypes = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION or
+            (if (wantOverlay && camOk) ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA else 0) or
             (if (mic && micOk) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0)
         startForegroundInternal(extraTypes)
         val mp = try { mpManager.getMediaProjection(resultCode, data) } catch (t: Throwable) {
@@ -178,11 +192,19 @@ class CaptureService : LifecycleService() {
         }, android.os.Handler(android.os.Looper.getMainLooper()))
         projection = mp
 
-        val ctl = RecordingController(this, mp, mic) { SettingsStore.setRecState(RecState.IDLE) }
+        // 浮窗只有在 camera 类型真正获批时才创建,否则 CameraX 绑定会失败并连锁关掉服务
+        val cameraAllowed = (activeFgsTypes and ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA) != 0
+        if (wantOverlay && cameraAllowed) startOverlayIfPossible()
+        else if (wantOverlay) toastSafely("后台启动受限,浮窗摄像头未能开启,本次仅录屏")
+        val micActive = mic && micOk && (activeFgsTypes and ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE) != 0
+        micInUse = micActive
+        if (mic && micOk && !micActive) toastSafely("后台启动受限,本次录制无声")
+
+        val ctl = RecordingController(this, mp, micActive) { SettingsStore.setRecState(RecState.IDLE) }
         if (ctl.start()) {
             recorderCtl = ctl
             SettingsStore.setRecState(RecState.RECORDING)
-            android.util.Log.d(TAG, "recording started ok")
+            android.util.Log.d(TAG, "recording started ok, cameraType=$cameraAllowed mic=$micActive")
             if (!mic) android.widget.Toast.makeText(this, "未授权麦克风,本次录制无声", android.widget.Toast.LENGTH_SHORT).show()
         } else {
             android.util.Log.e(TAG, "recording start failed")
@@ -208,6 +230,7 @@ class CaptureService : LifecycleService() {
         recorderCtl = null
         runCatching { projection?.stop() }
         projection = null
+        micInUse = false
         SettingsStore.setRecState(RecState.IDLE)
         if (!SettingsStore.overlayActive.value) stopSelf() else startForegroundInternal()
     }
@@ -217,17 +240,46 @@ class CaptureService : LifecycleService() {
     private fun foregroundTypes(): Int {
         val camOk = checkSelfPermission(android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED
         val micOk = checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        // while-in-use 限制:应用不可见时申请 camera/microphone 类型必被系统拒绝,
+        // 因此新申请这两种类型仅限应用可见时;已获批的类型经 activeFgsTypes 保留,不受影响。
+        val visible = CampersonApp.appIsVisible()
         var types = 0
-        if ((SettingsStore.overlayActive.value || overlayCtl != null) && camOk) types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
+        if ((SettingsStore.overlayActive.value || overlayCtl != null) && camOk && !cameraTypeBlocked && visible)
+            types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
         if (recorderCtl != null || projection != null) types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
-        if (recorderCtl != null && SettingsStore.micEnabled.value && micOk) types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
-        if (types == 0) types = if (camOk) ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA else ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+        if (micInUse && micOk && !micTypeBlocked && visible) types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+        if (types == 0) types = if (camOk && visible) ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
+                               else ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
         return types
     }
 
     private fun startForegroundInternal(extraTypes: Int = 0) {
         val notif = buildNotification()
-        ServiceCompat.startForeground(this, NOTIF_ID, notif, foregroundTypes() or extraTypes)
+        var types = activeFgsTypes or extraTypes or foregroundTypes()
+        while (true) {
+            try {
+                ServiceCompat.startForeground(this, NOTIF_ID, notif, types)
+                activeFgsTypes = types
+                return
+            } catch (e: SecurityException) {
+                // 只降级「本次新申请」的类型(camera → microphone),保住 mediaProjection 让录制继续;
+                // 已生效的类型若被拒则如实上抛,交给上层统一兜底。
+                val newly = types and activeFgsTypes.inv()
+                when {
+                    (newly and ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA) != 0 -> {
+                        cameraTypeBlocked = true
+                        android.util.Log.w(TAG, "FGS camera type rejected (background start), degrade", e)
+                        types = types and ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA.inv()
+                    }
+                    (newly and ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE) != 0 -> {
+                        micTypeBlocked = true
+                        android.util.Log.w(TAG, "FGS microphone type rejected (background start), degrade", e)
+                        types = types and ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE.inv()
+                    }
+                    else -> throw e
+                }
+            }
+        }
     }
 
     private fun buildNotification(): Notification {
@@ -289,6 +341,8 @@ class CaptureService : LifecycleService() {
         recorderCtl = null
         runCatching { projection?.stop() }
         projection = null
+        micInUse = false
+        activeFgsTypes = 0
         SettingsStore.setOverlayActive(false)
         SettingsStore.setRecState(RecState.IDLE)
         super.onDestroy()
