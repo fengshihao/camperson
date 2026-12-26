@@ -60,10 +60,11 @@ class MainActivity : AppCompatActivity() {
     private val screenCaptureConsent = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == Activity.RESULT_OK && result.data != null) {
             val withOverlay = pendingStartWithOverlay
-            // 选「单个应用」授权后系统会立刻切到目标应用,本 Activity 已不可见:
-            // 倒计时弹窗看不见,还会把 FGS 启动拖进后台受限窗口(while-in-use 拒绝 camera/mic 类型)。
-            val resumed = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
-            if (SettingsStore.countdown.value && resumed) countdownThenStart(result.resultCode, result.data!!, withOverlay)
+            // onActivityResult 在 onResume 之前派发,此刻状态是 STARTED 而非 RESUMED——
+            // 判 RESUMED 会把正常路径也拦掉(倒计时从不出现的 bug)。
+            // 这里判「可见」:被系统切走(如旧的选单应用场景,Activity 已 STOPPED)才跳过倒计时。
+            val visible = lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+            if (SettingsStore.countdown.value && visible) countdownThenStart(result.resultCode, result.data!!, withOverlay)
             else launchRecording(result.resultCode, result.data!!, withOverlay)
         } else {
             toast("未授权屏幕录制")
