@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.hardware.display.VirtualDisplay
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
@@ -34,6 +35,8 @@ class CaptureService : LifecycleService() {
         const val ACTION_START_RECORDING = "com.camperson.recorder.START_RECORDING"
         const val ACTION_STOP_OVERLAY = "com.camperson.recorder.STOP_OVERLAY"
         const val ACTION_STOP_RECORDING = "com.camperson.recorder.STOP_RECORDING"
+        const val ACTION_START_SEGMENT = "com.camperson.recorder.START_SEGMENT"   // ⏺ 复用投屏,开新一段
+        const val ACTION_EXIT_ALL = "com.camperson.recorder.EXIT_ALL"            // ✕ 确认后:存盘+关浮窗+退出
         const val ACTION_TOGGLE_PAUSE = "com.camperson.recorder.TOGGLE_PAUSE"
         const val ACTION_TOGGLE_LOCK = "com.camperson.recorder.TOGGLE_LOCK"
         const val ACTION_OVERLAY_VIEW_REMOVED = "com.camperson.recorder.OVERLAY_VIEW_REMOVED"
@@ -63,6 +66,7 @@ class CaptureService : LifecycleService() {
     }
 
     private var projection: MediaProjection? = null
+    private var screenDisplay: VirtualDisplay? = null   // 跨段复用的共享虚拟屏(投屏单次会话,绝不中途 release)
     private var recorderCtl: RecordingController? = null
     private var overlayCtl: OverlayController? = null
     private var activeFgsTypes = 0          // 最近一次成功 startForeground 携带的类型集合
@@ -101,7 +105,9 @@ class CaptureService : LifecycleService() {
                 ACTION_START_OVERLAY -> { resetTypeBlocks(); startOverlayIfPossible() }
                 ACTION_START_RECORDING -> { resetTypeBlocks(); startRecordingInternal(intent) }
                 ACTION_STOP_OVERLAY -> { android.util.Log.d(TAG, "ACTION_STOP_OVERLAY"); removeOverlay() }
-                ACTION_STOP_RECORDING -> { android.util.Log.d(TAG, "ACTION_STOP_RECORDING"); stopRecording() }
+                ACTION_STOP_RECORDING -> { android.util.Log.d(TAG, "ACTION_STOP_RECORDING"); stopSegment() }
+                ACTION_START_SEGMENT -> startSegment()
+                ACTION_EXIT_ALL -> exitAll()
                 ACTION_TOGGLE_PAUSE -> togglePause()
                 ACTION_TOGGLE_LOCK -> SettingsStore.setLocked(!SettingsStore.locked.value)
                 ACTION_OVERLAY_VIEW_REMOVED -> { /* 浮窗视图已被移除,状态已同步 */ }
@@ -139,7 +145,7 @@ class CaptureService : LifecycleService() {
             return
         }
         overlayCtl = OverlayController(this, getSystemService(WINDOW_SERVICE) as android.view.WindowManager) {
-            lifecycleScope.launch { removeOverlayInternal() }
+            lifecycleScope.launch { removeOverlay() }   // 必须走 removeOverlay:destroy() 移除窗口视图
         }
     }
 
@@ -169,6 +175,8 @@ class CaptureService : LifecycleService() {
         val mic = intent.getBooleanExtra(EXTRA_MIC, true)
 
         val mpManager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+        // 新一轮授权前,释放上一段遗留的投屏(其 onStop 回调带对象身份校验,不会误杀新会话)
+        releaseProjection()
         val micOk = checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
         val camOk = checkSelfPermission(android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED
         // Android 14+ 要求 getMediaProjection 之前,前台服务已带 mediaProjection 类型。
@@ -188,9 +196,12 @@ class CaptureService : LifecycleService() {
         }
         android.util.Log.d(TAG, "getMediaProjection ok")
         mp.registerCallback(object : MediaProjection.Callback() {
-            override fun onStop() { lifecycleScope.launch { stopRecording() } }
+            override fun onStop() { lifecycleScope.launch { onProjectionRevoked(mp) } }
         }, android.os.Handler(android.os.Looper.getMainLooper()))
         projection = mp
+        SettingsStore.setProjectionReady(true)
+        // 虚拟屏整个投屏会话只建一次,后续每段只绑/解 surface(释放即触发系统回收投屏)
+        screenDisplay = RecordingController.createDisplay(this, mp)
 
         // 浮窗只有在 camera 类型真正获批时才创建,否则 CameraX 绑定会失败并连锁关掉服务
         val cameraAllowed = (activeFgsTypes and ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA) != 0
@@ -200,7 +211,8 @@ class CaptureService : LifecycleService() {
         micInUse = micActive
         if (mic && micOk && !micActive) toastSafely("后台启动受限,本次录制无声")
 
-        val ctl = RecordingController(this, mp, micActive) { SettingsStore.setRecState(RecState.IDLE) }
+        val ctl = RecordingController(this, mp, screenDisplay ?: RecordingController.createDisplay(this, mp).also { screenDisplay = it },
+            micActive) { SettingsStore.setRecState(RecState.IDLE) }
         if (ctl.start()) {
             recorderCtl = ctl
             SettingsStore.setRecState(RecState.RECORDING)
@@ -224,15 +236,72 @@ class CaptureService : LifecycleService() {
         }
     }
 
-    private fun stopRecording() {
-        android.util.Log.d(TAG, "stopRecording called", Throwable("trace"))
+    /** ⏹ 结束本段:保存 MP4;投屏与浮窗保留,可立刻 ⏺ 开下一段。 */
+    private fun stopSegment() {
         recorderCtl?.stop()
         recorderCtl = null
-        runCatching { projection?.stop() }
-        projection = null
-        micInUse = false
         SettingsStore.setRecState(RecState.IDLE)
+        startForegroundInternal()
+    }
+
+    /** ⏺ 开新一段:复用未失效的投屏,免重新授权;失效则引导回应用。 */
+    private fun startSegment() {
+        if (recorderCtl != null) return
+        val mp = projection
+        if (mp == null || !SettingsStore.projectionReady.value) {
+            toastSafely("录屏授权已失效,请回应用内重新开始")
+            openMainActivity()
+            return
+        }
+        val ctl = RecordingController(this, mp, screenDisplay ?: RecordingController.createDisplay(this, mp).also { screenDisplay = it },
+            micInUse) { SettingsStore.setRecState(RecState.IDLE) }
+        if (ctl.start()) {
+            recorderCtl = ctl
+            SettingsStore.setRecState(RecState.RECORDING)
+        } else {
+            android.util.Log.e(TAG, "segment start failed")
+            toastSafely("录制启动失败,请回应用内重新开始")
+            SettingsStore.setRecState(RecState.IDLE)
+            releaseProjection()   // 大概率凭据失效,回应用重新授权
+        }
+        startForegroundInternal()
+    }
+
+    /** 投屏被系统/用户终止;若对象已被主动更换(重新授权流程)则忽略。 */
+    private fun onProjectionRevoked(mp: MediaProjection) {
+        if (projection !== mp) return
+        android.util.Log.d(TAG, "projection revoked by system")
+        recorderCtl?.stop()
+        recorderCtl = null
+        SettingsStore.setRecState(RecState.IDLE)
+        releaseProjection()
         if (!SettingsStore.overlayActive.value) stopSelf() else startForegroundInternal()
+    }
+
+    /** ✕ 确认后:保存当前录制 → 关浮窗 → 释放投屏 → 退出服务。 */
+    private fun exitAll() {
+        android.util.Log.d(TAG, "exitAll called")
+        recorderCtl?.stop()
+        recorderCtl = null
+        SettingsStore.setRecState(RecState.IDLE)
+        removeOverlay()
+        releaseProjection()
+        stopSelf()
+    }
+
+    /** 释放整条投屏会话:先解绑并释放共享虚拟屏,再停 MediaProjection。 */
+    private fun releaseProjection() {
+        runCatching { screenDisplay?.setSurface(null) }
+        runCatching { screenDisplay?.release() }
+        screenDisplay = null
+        val mp = projection
+        projection = null
+        SettingsStore.setProjectionReady(false)
+        runCatching { mp?.stop() }
+    }
+
+    private fun openMainActivity() {
+        startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
     // ---------------- 前台 + 通知 ----------------
@@ -287,7 +356,6 @@ class CaptureService : LifecycleService() {
             this, 0, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val rec = SettingsStore.recState.value != RecState.IDLE
         val b = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentIntent(openApp)
@@ -296,18 +364,31 @@ class CaptureService : LifecycleService() {
             .setSilent(true)
             .setShowWhen(false)
 
-        if (rec) {
-            b.setContentTitle(if (SettingsStore.recState.value == RecState.PAUSED) "录制已暂停" else "正在录制屏幕")
-            b.setContentText("点击打开控制面板")
-            b.addAction(0, if (SettingsStore.recState.value == RecState.PAUSED) "继续" else "暂停",
-                actionIntent(ACTION_TOGGLE_PAUSE))
-        } else {
-            b.setContentTitle("浮窗摄像头运行中")
-            b.setContentText("在应用内开始录制,或点击关闭浮窗")
-            b.addAction(0, "关闭浮窗", actionIntent(ACTION_STOP_OVERLAY))
+        when (SettingsStore.recState.value) {
+            RecState.RECORDING -> {
+                b.setContentTitle("正在录制屏幕")
+                b.setContentText("点击打开控制面板")
+                b.addAction(0, "暂停", actionIntent(ACTION_TOGGLE_PAUSE))
+                b.addAction(0, "结束本段", actionIntent(ACTION_STOP_RECORDING))
+            }
+            RecState.PAUSED -> {
+                b.setContentTitle("录制已暂停")
+                b.setContentText("点击打开控制面板")
+                b.addAction(0, "继续", actionIntent(ACTION_TOGGLE_PAUSE))
+                b.addAction(0, "结束本段", actionIntent(ACTION_STOP_RECORDING))
+            }
+            RecState.IDLE -> if (SettingsStore.projectionReady.value) {
+                b.setContentTitle("本段已保存,可继续下一段")
+                b.setContentText("浮窗摄像头运行中")
+                b.addAction(0, "开始录制", actionIntent(ACTION_START_SEGMENT))
+                b.addAction(0, "退出", actionIntent(ACTION_EXIT_ALL))
+            } else {
+                b.setContentTitle("浮窗摄像头运行中")
+                b.setContentText("在应用内开始录制,或点击退出")
+                b.addAction(0, "退出", actionIntent(ACTION_EXIT_ALL))
+            }
         }
         b.addAction(0, if (SettingsStore.locked.value) "解锁浮窗" else "锁定浮窗", actionIntent(ACTION_TOGGLE_LOCK))
-        if (rec) b.addAction(0, "停止", actionIntent(ACTION_STOP_RECORDING))
         return b.build()
     }
 
@@ -322,8 +403,8 @@ class CaptureService : LifecycleService() {
             Unit
         }
         lifecycleScope.launch { kotlinx.coroutines.flow.combine(
-            SettingsStore.recState, SettingsStore.locked, SettingsStore.overlayActive
-        ) { _, _, _ -> Unit }.collect { refresh() } }
+            SettingsStore.recState, SettingsStore.locked, SettingsStore.overlayActive, SettingsStore.projectionReady
+        ) { _, _, _, _ -> Unit }.collect { refresh() } }
     }
 
     private fun createChannel() {
@@ -339,8 +420,7 @@ class CaptureService : LifecycleService() {
         overlayCtl = null
         recorderCtl?.stop()
         recorderCtl = null
-        runCatching { projection?.stop() }
-        projection = null
+        releaseProjection()
         micInUse = false
         activeFgsTypes = 0
         SettingsStore.setOverlayActive(false)

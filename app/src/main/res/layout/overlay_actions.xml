@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 独立系统窗口:固定尺寸工具条,不随浮窗缩放,保证小窗口下依然清晰可点 -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/actions_root"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:background="@drawable/bg_overlay_actions"
+    android:paddingHorizontal="6dp"
+    android:paddingVertical="6dp">
+
+    <LinearLayout
+        android:id="@+id/actions_row"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
+
+        <ImageButton android:id="@+id/btn_pause" style="@style/OverlayActionBtn"
+            android:background="@drawable/bg_action_pause"
+            android:contentDescription="暂停/继续" android:src="@drawable/ic_pause"/>
+        <ImageButton android:id="@+id/btn_stop" style="@style/OverlayActionBtn"
+            android:contentDescription="停止录制" android:src="@drawable/ic_stop"/>
+        <ImageButton android:id="@+id/btn_mirror" style="@style/OverlayActionBtn"
+            android:contentDescription="镜像" android:src="@drawable/ic_flip"/>
+        <ImageButton android:id="@+id/btn_shape" style="@style/OverlayActionBtn"
+            android:contentDescription="形状" android:src="@drawable/ic_shape"/>
+        <ImageButton android:id="@+id/btn_flip" style="@style/OverlayActionBtn"
+            android:contentDescription="切换摄像头" android:src="@drawable/ic_switch"/>
+        <ImageButton android:id="@+id/btn_minimize" style="@style/OverlayActionBtn"
+            android:contentDescription="最小化" android:src="@drawable/ic_minimize"/>
+        <ImageButton android:id="@+id/btn_lock" style="@style/OverlayActionBtn"
+            android:contentDescription="锁定" android:src="@drawable/ic_lock_open"/>
+        <ImageButton android:id="@+id/btn_close" style="@style/OverlayActionBtn"
+            android:contentDescription="关闭" android:src="@drawable/ic_close"/>
+    </LinearLayout>
+
+    <SeekBar
+        android:id="@+id/opacity_bar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp" />
+</LinearLayout>

@@ -134,8 +134,7 @@ class MainActivity : AppCompatActivity() {
         }
         binding.btnOverlayOnly.setOnClickListener { startOverlayOnly() }
         binding.btnStopAll.setOnClickListener {
-            CaptureService.send(this, CaptureService.ACTION_STOP_RECORDING)
-            CaptureService.send(this, CaptureService.ACTION_STOP_OVERLAY)
+            CaptureService.send(this, CaptureService.ACTION_EXIT_ALL)   // 存盘+关浮窗+释放投屏+退出
         }
     }
 

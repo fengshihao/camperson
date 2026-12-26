@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 工具条背景:较实心,保证浮在任意应用内容上都清晰 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#DD202022"/>
+    <corners android:radius="16dp"/>
+</shape>

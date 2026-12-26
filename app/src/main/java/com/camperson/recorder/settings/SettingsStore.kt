@@ -33,6 +33,7 @@ object SettingsStore {
     // ---------- 运行时状态(不持久化) ----------
     private val _overlayActive = MutableStateFlow(false)
     private val _recState = MutableStateFlow(RecState.IDLE)
+    private val _projectionReady = MutableStateFlow(false)   // 投屏凭据仍有效,可免授权开下一段
 
     // 浮窗位置(屏幕比例),由 OverlayController 读写
     var posFx: Float
@@ -55,6 +56,7 @@ object SettingsStore {
     val countdown: StateFlow<Boolean> = _countdown
     val overlayActive: StateFlow<Boolean> = _overlayActive
     val recState: StateFlow<RecState> = _recState
+    val projectionReady: StateFlow<Boolean> = _projectionReady
 
     fun init(context: Context) {
         prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
@@ -85,4 +87,5 @@ object SettingsStore {
 
     fun setOverlayActive(v: Boolean) { _overlayActive.value = v }
     fun setRecState(v: RecState) { _recState.value = v }
+    fun setProjectionReady(v: Boolean) { _projectionReady.value = v }
 }
