@@ -1,0 +1,19 @@
+# Gradle
+.gradle/
+build/
+app/build/
+
+# Kotlin
+.kotlin/
+
+# IDE
+.idea/
+*.iml
+.DS_Store
+
+# Android Studio / SDK 本机路径
+local.properties
+
+# 日志与临时文件
+*.log
+captures/

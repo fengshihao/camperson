@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">浮窗教学录屏</string>
+    <string name="record_folder">浮窗教学录屏</string>
+    <string name="tagline">前置摄像头浮窗 + 屏幕录制,一键生成教学视频</string>
+
+    <string name="btn_start_tutorial">开始教学录制</string>
+    <string name="btn_start_tutorial_desc">浮窗摄像头 + 录屏一起开,3 秒倒计时后开始</string>
+    <string name="btn_record_only">仅录屏(不带浮窗)</string>
+    <string name="btn_overlay_only">仅开启浮窗摄像头</string>
+    <string name="btn_stop_all">全部停止</string>
+
+    <string name="section_perm">使用权限</string>
+    <string name="section_overlay">浮窗摄像头</string>
+    <string name="section_rec">录制参数</string>
+    <string name="section_files">最近录像(保存在 相册 › 电影 › 浮窗教学录屏)</string>
+
+    <string name="label_size">浮窗大小</string>
+    <string name="label_opacity">画面不透明度</string>
+    <string name="label_shape">形状</string>
+    <string name="label_mirror">镜像画面(自拍习惯)</string>
+    <string name="label_lock">锁定浮窗(通知栏解锁)</string>
+    <string name="label_lens">摄像头</string>
+    <string name="lens_front">前置</string>
+    <string name="lens_back">后置</string>
+    <string name="shape_circle">圆形</string>
+    <string name="shape_rounded">圆角</string>
+    <string name="shape_square">方形</string>
+
+    <string name="label_resolution">分辨率</string>
+    <string name="res_original">原始</string>
+    <string name="res_1080">1080P</string>
+    <string name="res_720">720P</string>
+    <string name="label_fps">帧率</string>
+    <string name="fps_30">30 fps</string>
+    <string name="fps_60">60 fps</string>
+    <string name="label_bitrate">码率</string>
+    <string name="label_mic">录制麦克风解说</string>
+    <string name="label_countdown">开始前 3 秒倒计时</string>
+
+    <string name="hint_gesture">手势:单指拖动 · 双指捏合缩放 · 右下角手柄精确缩放 · 单击浮窗展开控制条 · 双击最小化暂未启用</string>
+    <string name="recording_note">录制中点按浮窗会临时显示控制条(会进入视频,3 秒自动隐藏)</string>
+    <string name="countdown_hint">即将开始录制,请切换到要演示的应用…</string>
+</resources>

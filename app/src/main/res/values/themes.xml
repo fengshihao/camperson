@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Camperson" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/brand_primary</item>
+        <!-- 浅色主题:状态栏图标用深色,避免白底白字看不见 -->
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+
+    <!-- 紧凑开关组按钮 -->
+    <style name="CompactToggle" parent="Widget.Material3.Button.OutlinedButton">
+        <item name="android:layout_height">36dp</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="android:textSize">12sp</item>
+        <item name="android:letterSpacing">0</item>
+    </style>
+
+    <!-- 紧凑次级按钮 -->
+    <style name="CompactBtn" parent="Widget.Material3.Button.OutlinedButton">
+        <item name="android:layout_height">40dp</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="android:textSize">12sp</item>
+    </style>
+
+    <!-- 浮窗上的圆形控制按钮 -->
+    <style name="OverlayBtn">
+        <item name="android:layout_width">34dp</item>
+        <item name="android:layout_height">34dp</item>
+        <item name="android:layout_marginHorizontal">3dp</item>
+        <item name="android:background">@drawable/bg_overlay_btn</item>
+        <item name="android:scaleType">fitCenter</item>
+        <item name="android:padding">7dp</item>
+    </style>
+</resources>

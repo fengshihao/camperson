@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/overlay_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:clipChildren="false">
+
+    <FrameLayout
+        android:id="@+id/preview_container"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <androidx.camera.view.PreviewView
+            android:id="@+id/preview_view"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            app:implementationMode="compatible"
+            app:scaleType="fillCenter" />
+
+        <!-- 录制中显示的红点角标(状态自明,不占空间) -->
+        <View
+            android:id="@+id/rec_dot"
+            android:layout_width="12dp"
+            android:layout_height="12dp"
+            android:layout_gravity="top|start"
+            android:layout_margin="6dp"
+            android:background="@drawable/bg_rec_dot"
+            android:visibility="gone" />
+
+        <!-- 右下角精确缩放手柄 -->
+        <View
+            android:id="@+id/handle_resize"
+            android:layout_width="30dp"
+            android:layout_height="30dp"
+            android:layout_gravity="bottom|end"
+            android:background="@drawable/bg_grip" />
+    </FrameLayout>
+
+    <LinearLayout
+        android:id="@+id/controls_bar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:background="@drawable/bg_overlay_controls"
+        android:paddingHorizontal="6dp"
+        android:paddingVertical="4dp"
+        android:visibility="visible">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+
+            <ImageButton android:id="@+id/btn_mirror" style="@style/OverlayBtn"
+                android:contentDescription="镜像" android:src="@drawable/ic_flip"/>
+            <ImageButton android:id="@+id/btn_shape" style="@style/OverlayBtn"
+                android:contentDescription="形状" android:src="@drawable/ic_shape"/>
+            <ImageButton android:id="@+id/btn_flip" style="@style/OverlayBtn"
+                android:contentDescription="切换摄像头" android:src="@drawable/ic_switch"/>
+            <ImageButton android:id="@+id/btn_minimize" style="@style/OverlayBtn"
+                android:contentDescription="最小化" android:src="@drawable/ic_minimize"/>
+            <ImageButton android:id="@+id/btn_lock" style="@style/OverlayBtn"
+                android:contentDescription="锁定" android:src="@drawable/ic_lock_open"/>
+            <ImageButton android:id="@+id/btn_close" style="@style/OverlayBtn"
+                android:contentDescription="关闭" android:src="@drawable/ic_close"/>
+        </LinearLayout>
+
+        <SeekBar
+            android:id="@+id/opacity_bar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp" />
+    </LinearLayout>
+</LinearLayout>
