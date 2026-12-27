@@ -173,7 +173,7 @@ class OverlayController(
         actionsParams.flags = actionsParams.flags or WindowManager.LayoutParams.FLAG_SECURE
 
         // 红色键三态:待录=开始录制(可选倒计时) / 录制中=暂停(同文件) / 暂停中=继续(同文件)
-        actionsBinding.btnPause.setOnClickListener {
+        val onPause = View.OnClickListener {
             when (SettingsStore.recState.value) {
                 RecState.RECORDING, RecState.PAUSED ->
                     CaptureService.send(context, CaptureService.ACTION_TOGGLE_PAUSE)
@@ -188,35 +188,53 @@ class OverlayController(
             }
             resetHideTimer()
         }
-        actionsBinding.btnStop.setOnClickListener {
+        actionsBinding.btnPause.setOnClickListener(onPause)
+        actionsBinding.actionPause.setOnClickListener(onPause)
+        val onStop = View.OnClickListener {
             CaptureService.send(context, CaptureService.ACTION_STOP_RECORDING)
             resetHideTimer()
         }
+        actionsBinding.btnStop.setOnClickListener(onStop)
+        actionsBinding.actionStop.setOnClickListener(onStop)
         // ⚙ 进配置页 / 「完成」回主控页 / 「更多设置」打开应用配置页
-        actionsBinding.btnFiles.setOnClickListener {
+        val onFiles = View.OnClickListener {
             MainActivity.openConfig(context)
             resetHideTimer()
         }
-        actionsBinding.btnConfig.setOnClickListener { flipConfigPage(); resetHideTimer() }
+        actionsBinding.btnFiles.setOnClickListener(onFiles)
+        actionsBinding.actionFiles.setOnClickListener(onFiles)
+        val onConfig = View.OnClickListener { flipConfigPage(); resetHideTimer() }
+        actionsBinding.btnConfig.setOnClickListener(onConfig)
+        actionsBinding.actionConfig.setOnClickListener(onConfig)
         actionsBinding.btnConfigDone.setOnClickListener { flipConfigPage(); resetHideTimer() }
         actionsBinding.btnMoreSettings.setOnClickListener {
             MainActivity.openConfig(context)
             resetHideTimer()
         }
         // ✕:有录制或投屏时先确认(停止录制并整体退出);纯浮窗浏览时直接关
-        actionsBinding.btnClose.setOnClickListener {
+        val onClose = View.OnClickListener {
             val risky = SettingsStore.recState.value != RecState.IDLE || SettingsStore.projectionReady.value
             if (risky) showConfirm() else onClosed()
         }
+        actionsBinding.btnClose.setOnClickListener(onClose)
+        actionsBinding.actionClose.setOnClickListener(onClose)
 
         // ---- 配置页 ----
-        actionsBinding.btnMirror.setOnClickListener { SettingsStore.setMirrored(!SettingsStore.mirrored.value); resetHideTimer() }
-        actionsBinding.btnFlip.setOnClickListener {
+        val onMirror = View.OnClickListener { SettingsStore.setMirrored(!SettingsStore.mirrored.value); resetHideTimer() }
+        actionsBinding.btnMirror.setOnClickListener(onMirror)
+        actionsBinding.actionMirror.setOnClickListener(onMirror)
+        val onFlip = View.OnClickListener {
             SettingsStore.setLens(if (SettingsStore.lens.value == LensFacing.FRONT) LensFacing.BACK else LensFacing.FRONT)
             resetHideTimer()
         }
-        actionsBinding.btnLock.setOnClickListener { SettingsStore.setLocked(!SettingsStore.locked.value); resetHideTimer() }
-        actionsBinding.btnMinimize.setOnClickListener { toggleBubble(); resetHideTimer() }
+        actionsBinding.btnFlip.setOnClickListener(onFlip)
+        actionsBinding.actionFlip.setOnClickListener(onFlip)
+        val onLock = View.OnClickListener { SettingsStore.setLocked(!SettingsStore.locked.value); resetHideTimer() }
+        actionsBinding.btnLock.setOnClickListener(onLock)
+        actionsBinding.actionLock.setOnClickListener(onLock)
+        val onMinimize = View.OnClickListener { toggleBubble(); resetHideTimer() }
+        actionsBinding.btnMinimize.setOnClickListener(onMinimize)
+        actionsBinding.actionMinimize.setOnClickListener(onMinimize)
         actionsBinding.btnShapeCircle.setOnClickListener { SettingsStore.setShape(OverlayShape.CIRCLE); resetHideTimer() }
         actionsBinding.btnShapeRounded.setOnClickListener { SettingsStore.setShape(OverlayShape.ROUNDED); resetHideTimer() }
         actionsBinding.btnShapeSquare.setOnClickListener { SettingsStore.setShape(OverlayShape.SQUARE); resetHideTimer() }
@@ -440,9 +458,9 @@ class OverlayController(
         scope.launch { SettingsStore.windowScale.collect { updateWindowSize(); if (!sizeDragging) actionsBinding.sizeBar.progress = scaleToProgress(it) } }
         scope.launch { SettingsStore.shape.collect {
             applyVisuals(); updateWindowSize()
-            actionsBinding.btnShapeCircle.alpha = if (it == OverlayShape.CIRCLE) 1f else 0.45f
-            actionsBinding.btnShapeRounded.alpha = if (it == OverlayShape.ROUNDED) 1f else 0.45f
-            actionsBinding.btnShapeSquare.alpha = if (it == OverlayShape.SQUARE) 1f else 0.45f
+            bindShapeChip(actionsBinding.btnShapeCircle, it == OverlayShape.CIRCLE)
+            bindShapeChip(actionsBinding.btnShapeRounded, it == OverlayShape.ROUNDED)
+            bindShapeChip(actionsBinding.btnShapeSquare, it == OverlayShape.SQUARE)
         } }
         scope.launch { SettingsStore.opacity.collect { binding.previewView.alpha = it } }
         scope.launch { SettingsStore.mirrored.collect { applyVisuals() } }
@@ -460,6 +478,15 @@ class OverlayController(
         actionsBinding.btnMirror.alpha = if (SettingsStore.mirrored.value) 1f else 0.45f
         actionsBinding.btnLock.alpha = if (SettingsStore.locked.value) 1f else 0.45f
         actionsBinding.btnLock.setImageResource(if (SettingsStore.locked.value) R.drawable.ic_lock_closed else R.drawable.ic_lock_open)
+        bindShapeChip(actionsBinding.btnShapeCircle, SettingsStore.shape.value == OverlayShape.CIRCLE)
+        bindShapeChip(actionsBinding.btnShapeRounded, SettingsStore.shape.value == OverlayShape.ROUNDED)
+        bindShapeChip(actionsBinding.btnShapeSquare, SettingsStore.shape.value == OverlayShape.SQUARE)
+    }
+
+    private fun bindShapeChip(chip: android.widget.TextView, selected: Boolean) {
+        chip.alpha = 1f
+        chip.setBackgroundResource(if (selected) R.drawable.bg_shape_on else R.drawable.bg_shape_off)
+        chip.setTextColor(if (selected) 0xFFFFFFFF.toInt() else 0x99FFFFFF.toInt())
     }
 
     private fun applyLock() {
@@ -522,12 +549,17 @@ class OverlayController(
     private fun updateRecActions(state: RecState) {
         val rec = state != RecState.IDLE
         actionsBinding.btnPause.visibility = View.VISIBLE
-        actionsBinding.btnStop.visibility = if (rec) View.VISIBLE else View.GONE
+        actionsBinding.actionStop.visibility = if (rec) View.VISIBLE else View.GONE
         actionsBinding.btnPause.setImageResource(when (state) {
             RecState.RECORDING -> R.drawable.ic_pause
             RecState.PAUSED -> R.drawable.ic_play
             RecState.IDLE -> R.drawable.ic_record
         })
+        actionsBinding.labelPause.text = when (state) {
+            RecState.RECORDING -> "暂停"
+            RecState.PAUSED -> "继续"
+            RecState.IDLE -> "录制"
+        }
         actionsBinding.btnPause.contentDescription = when (state) {
             RecState.RECORDING -> "暂停(继续时录同一个文件)"
             RecState.PAUSED -> "继续(录同一个文件)"
