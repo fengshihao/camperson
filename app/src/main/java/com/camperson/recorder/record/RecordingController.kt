@@ -13,7 +13,9 @@ import android.media.projection.MediaProjection
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
+import android.view.Surface
 import android.util.DisplayMetrics
 import android.util.Log
 import android.view.WindowManager
@@ -34,7 +36,7 @@ import java.util.Locale
 class RecordingController(
     private val context: Context,
     private val projection: MediaProjection,
-    private val display: VirtualDisplay,   // 服务持有、跨段复用的共享虚拟屏
+    private var display: VirtualDisplay?,   // 服务持有、跨段复用的共享虚拟屏
     private val micEnabled: Boolean,
     private val onStopped: (Uri?) -> Unit,
 ) {
@@ -49,14 +51,28 @@ class RecordingController(
          * MediaProjection,凭据作废(荣耀机上已实测)。因此分段录制时绝不 release 虚拟屏,
          * 只在 start()/stop() 里绑定/解绑 surface。
          */
-        fun createDisplay(context: Context, projection: MediaProjection): VirtualDisplay {
+        fun sessionSpec(context: Context): Triple<Int, Int, Int> {
             val metrics = screenMetrics(context)
             val (w, h) = targetVideoSize(metrics)
+            return Triple(w, h, metrics.densityDpi.coerceAtLeast(160))
+        }
+
+        /**
+         * 虚拟屏必须带着有效编码 Surface 创建。先建空 Surface 再 setSurface,
+         * 部分机型(含荣耀)镜像不会真正启动,成片整段黑屏。
+         */
+        fun createDisplay(
+            projection: MediaProjection,
+            surface: Surface,
+            width: Int,
+            height: Int,
+            dpi: Int,
+        ): VirtualDisplay {
             return projection.createVirtualDisplay(
-                "camperson-recorder", w, h, metrics.densityDpi,
+                "camperson-recorder", width, height, dpi,
                 DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
-                null, null, null   // surface 由每段的 start()/stop() 绑定/解绑
-            )
+                surface, null, null
+            ) ?: error("无法创建录屏虚拟屏")
         }
 
         private fun screenMetrics(context: Context): DisplayMetrics {
@@ -65,11 +81,12 @@ class RecordingController(
             if (Build.VERSION.SDK_INT >= 30) {
                 val b = wm.maximumWindowMetrics.bounds
                 metrics.widthPixels = b.width(); metrics.heightPixels = b.height()
-                metrics.densityDpi = context.resources.configuration.densityDpi
+                metrics.densityDpi = context.resources.displayMetrics.densityDpi
             } else {
                 @Suppress("DEPRECATION")
                 wm.defaultDisplay.getRealMetrics(metrics)
             }
+            if (metrics.densityDpi <= 0) metrics.densityDpi = context.resources.displayMetrics.densityDpi
             return metrics
         }
 
@@ -87,19 +104,30 @@ class RecordingController(
                     w = (w * f).toInt(); h = (h * f).toInt()
                 }
             }
-            return (w / 2 * 2) to (h / 2 * 2)  // 编码器要求偶数
+            // H.264 常见要求 16 对齐;只做偶数在部分编码器上会出黑帧或直接失败
+            return (w / 16 * 16).coerceAtLeast(16) to (h / 16 * 16).coerceAtLeast(16)
         }
     }
 
     private val recorder: MediaRecorder = if (Build.VERSION.SDK_INT >= 31) MediaRecorder(context) else @Suppress("DEPRECATION") MediaRecorder()
     private var savedUri: Uri? = null
+    private var outputPfd: ParcelFileDescriptor? = null
     private var stopped = false
+    var videoW: Int = 0; private set
+    var videoH: Int = 0; private set
+    var densityDpi: Int = 160; private set
+    val recorderSurface: Surface get() = recorder.surface
 
-    fun start(): Boolean {
-        android.util.Log.d(TAG, "recording start() begin")
+    fun attachDisplay(d: VirtualDisplay) { display = d }
+
+    /** 配置编码器并 prepare,之后才能拿到可用 Surface 去创建/绑定虚拟屏。 */
+    fun prepare(sessionW: Int = 0, sessionH: Int = 0, sessionDpi: Int = 0): Boolean {
+        android.util.Log.d(TAG, "recording prepare() begin")
         try {
-            val metrics = screenMetrics(context)
-            val (videoW, videoH) = targetVideoSize(metrics)
+            val spec = sessionSpec(context)
+            videoW = if (sessionW > 0) sessionW else spec.first
+            videoH = if (sessionH > 0) sessionH else spec.second
+            densityDpi = if (sessionDpi > 0) sessionDpi else spec.third
             savedUri = createMediaStoreEntry()
 
             recorder.setVideoSource(MediaRecorder.VideoSource.SURFACE)
@@ -116,7 +144,9 @@ class RecordingController(
             recorder.setVideoFrameRate(SettingsStore.fps.value)
             recorder.setVideoSize(videoW, videoH)
             savedUri?.let { uri ->
-                contentResolver().openFileDescriptor(uri, "rw")?.let { recorder.setOutputFile(it.fileDescriptor) }
+                outputPfd = contentResolver().openFileDescriptor(uri, "rw")
+                outputPfd?.let { recorder.setOutputFile(it.fileDescriptor) }
+                    ?: error("无法打开录像文件")
             } ?: recorder.setOutputFile(
                 context.getExternalFilesDir(Environment.DIRECTORY_MOVIES)?.resolve("fallback.mp4")?.absolutePath ?: "/dev/null"
             )
@@ -125,18 +155,32 @@ class RecordingController(
             recorder.setOnInfoListener { _, what, _ ->
                 if (what == MediaRecorder.MEDIA_RECORDER_INFO_MAX_FILESIZE_REACHED) stop()
             }
-
-            display.setSurface(recorder.surface)   // 复用虚拟屏,只换编码 surface
-            recorder.start()
-            android.util.Log.d(TAG, "recorder.start() ok, video=${videoW}x$videoH mic=$micEnabled")
+            android.util.Log.d(TAG, "recorder prepared, video=${videoW}x$videoH mic=$micEnabled")
             return true
         } catch (t: Throwable) {
-            Log.e(TAG, "start failed", t)
-            com.camperson.recorder.FileLog.append(context, "recording start failed: $t")
+            Log.e(TAG, "prepare failed", t)
+            com.camperson.recorder.FileLog.append(context, "recording prepare failed: $t")
             cleanupFailed()
             return false
         }
     }
+
+    fun begin(): Boolean {
+        return try {
+            val vd = display ?: error("虚拟屏尚未创建")
+            vd.setSurface(recorder.surface)
+            recorder.start()
+            android.util.Log.d(TAG, "recorder.start() ok, video=${videoW}x$videoH mic=$micEnabled")
+            true
+        } catch (t: Throwable) {
+            Log.e(TAG, "start failed", t)
+            com.camperson.recorder.FileLog.append(context, "recording start failed: $t")
+            cleanupFailed()
+            false
+        }
+    }
+
+    fun start(): Boolean = prepare() && begin()
 
     fun pause(): Boolean = runCatching { recorder.pause(); true }.getOrElse { false }
     fun resume(): Boolean = runCatching { recorder.resume(); true }.getOrElse { false }
@@ -146,8 +190,10 @@ class RecordingController(
         stopped = true
         runCatching { recorder.stop() }
             .onFailure { Log.w(TAG, "stop failed", it); savedUri?.let { u -> runCatching { contentResolver().delete(u, null, null) } }; savedUri = null }
-        runCatching { display.setSurface(null) }   // 解绑但保留虚拟屏:投屏会话不回收,可开下一段
+        runCatching { display?.setSurface(null) }   // 解绑但保留虚拟屏:投屏会话不回收,可开下一段
         recorder.release()
+        runCatching { outputPfd?.close() }
+        outputPfd = null
         val uri = savedUri
         if (uri == null) { onStopped(null); return }
         Thread {
@@ -173,7 +219,9 @@ class RecordingController(
 
     private fun cleanupFailed() {
         runCatching { recorder.release() }
-        runCatching { display.setSurface(null) }
+        runCatching { display?.setSurface(null) }
+        runCatching { outputPfd?.close() }
+        outputPfd = null
         savedUri?.let { runCatching { contentResolver().delete(it, null, null) } }
         savedUri = null
     }

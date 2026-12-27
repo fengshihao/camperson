@@ -34,6 +34,8 @@ object SettingsStore {
     private val _overlayActive = MutableStateFlow(false)
     private val _recState = MutableStateFlow(RecState.IDLE)
     private val _projectionReady = MutableStateFlow(false)   // 投屏凭据仍有效,可免授权开下一段
+    private val _lastSavedUri = MutableStateFlow<String?>(null)
+    private val _lastSavedName = MutableStateFlow<String?>(null)
 
     // 浮窗位置(屏幕比例),由 OverlayController 读写
     var posFx: Float
@@ -57,6 +59,8 @@ object SettingsStore {
     val overlayActive: StateFlow<Boolean> = _overlayActive
     val recState: StateFlow<RecState> = _recState
     val projectionReady: StateFlow<Boolean> = _projectionReady
+    val lastSavedUri: StateFlow<String?> = _lastSavedUri
+    val lastSavedName: StateFlow<String?> = _lastSavedName
 
     fun init(context: Context) {
         prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
@@ -65,12 +69,16 @@ object SettingsStore {
         _shape.value = prefs.getString("shape", null)?.let { runCatching { OverlayShape.valueOf(it) }.getOrNull() } ?: OverlayShape.ROUNDED
         _mirrored.value = prefs.getBoolean("mirrored", true)
         _lens.value = prefs.getString("lens", null)?.let { runCatching { LensFacing.valueOf(it) }.getOrNull() } ?: LensFacing.FRONT
-        _locked.value = prefs.getBoolean("locked", false)
+        // 锁定只在当前浮窗会话内有效。跨启动保留会让桌面图标进来后只剩穿透浮窗,无法操作。
+        _locked.value = false
+        if (prefs.contains("locked")) prefs.edit().remove("locked").apply()
         _resolution.value = prefs.getString("resolution", null)?.let { runCatching { RecResolution.valueOf(it) }.getOrNull() } ?: RecResolution.FHD_1080
         _fps.value = prefs.getInt("fps", 30)
         _bitrateMbps.value = prefs.getInt("bitrate_mbps", 12)
         _micEnabled.value = prefs.getBoolean("mic", true)
         _countdown.value = prefs.getBoolean("countdown", true)
+        _lastSavedUri.value = prefs.getString("last_saved_uri", null)
+        _lastSavedName.value = prefs.getString("last_saved_name", null)
     }
 
     fun setWindowScale(v: Float) { _windowScale.value = v.coerceIn(0.12f, 0.6f); prefs.edit().putFloat("window_scale", _windowScale.value).apply() }
@@ -78,7 +86,7 @@ object SettingsStore {
     fun setShape(v: OverlayShape) { _shape.value = v; prefs.edit().putString("shape", v.name).apply() }
     fun setMirrored(v: Boolean) { _mirrored.value = v; prefs.edit().putBoolean("mirrored", v).apply() }
     fun setLens(v: LensFacing) { _lens.value = v; prefs.edit().putString("lens", v.name).apply() }
-    fun setLocked(v: Boolean) { _locked.value = v; prefs.edit().putBoolean("locked", v).apply() }
+    fun setLocked(v: Boolean) { _locked.value = v }
     fun setResolution(v: RecResolution) { _resolution.value = v; prefs.edit().putString("resolution", v.name).apply() }
     fun setFps(v: Int) { _fps.value = v; prefs.edit().putInt("fps", v).apply() }
     fun setBitrateMbps(v: Int) { _bitrateMbps.value = v.coerceIn(2, 30); prefs.edit().putInt("bitrate_mbps", _bitrateMbps.value).apply() }
@@ -88,4 +96,13 @@ object SettingsStore {
     fun setOverlayActive(v: Boolean) { _overlayActive.value = v }
     fun setRecState(v: RecState) { _recState.value = v }
     fun setProjectionReady(v: Boolean) { _projectionReady.value = v }
+
+    fun setLastSaved(uri: String?, name: String?) {
+        _lastSavedUri.value = uri
+        _lastSavedName.value = name
+        prefs.edit()
+            .putString("last_saved_uri", uri)
+            .putString("last_saved_name", name)
+            .apply()
+    }
 }

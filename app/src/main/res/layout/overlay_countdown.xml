@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 点「开始录制」后的 3 秒倒计时:全屏透明窗口,FLAG_SECURE 不录进视频,不可触摸 -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent">
@@ -10,7 +9,7 @@
         android:layout_height="wrap_content"
         android:layout_gravity="center"
         android:text="3"
-        android:textSize="96sp"
-        android:textStyle="bold"
-        android:textColor="@color/brand_primary" />
+        android:textColor="#FFFFFF"
+        android:textSize="88sp"
+        android:textStyle="bold" />
 </FrameLayout>

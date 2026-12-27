@@ -42,7 +42,10 @@ class BootActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (SettingsStore.overlayActive.value || SettingsStore.recState.value != RecState.IDLE) {
-            finish()   // 浮窗已在运行:图标不再做任何事
+            // 浮窗已在运行:解开锁定并重新打开控制菜单,同时进入录像页,避免只剩穿透浮窗
+            CaptureService.send(this, CaptureService.ACTION_SHOW_CONTROLS)
+            MainActivity.openConfig(this)
+            finish()
             return
         }
         val overlayOk = Settings.canDrawOverlays(this)

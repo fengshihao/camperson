@@ -27,6 +27,9 @@ import com.camperson.recorder.databinding.OverlayActionsBinding
 import com.camperson.recorder.databinding.OverlayCameraBinding
 import com.camperson.recorder.databinding.OverlayConfirmBinding
 import com.camperson.recorder.databinding.OverlayCountdownBinding
+import com.camperson.recorder.databinding.OverlaySavedBinding
+import com.camperson.recorder.databinding.OverlayUnlockBinding
+import com.camperson.recorder.record.RecordingsRepo
 import com.camperson.recorder.settings.LensFacing
 import com.camperson.recorder.settings.OverlayShape
 import com.camperson.recorder.settings.RecState
@@ -69,6 +72,15 @@ class OverlayController(
     private var countingDown = false
     private val cdHandler = android.os.Handler(android.os.Looper.getMainLooper())
 
+    private val savedBinding = OverlaySavedBinding.inflate(android.view.LayoutInflater.from(service))
+    private val savedParams = WindowManager.LayoutParams()
+    private var savedShown = false
+    private var savedUri: android.net.Uri? = null
+
+    private val unlockBinding = OverlayUnlockBinding.inflate(android.view.LayoutInflater.from(service))
+    private val unlockParams = WindowManager.LayoutParams()
+    private var unlockShown = false
+
     private var sizeDragging = false
 
     private var screenW = 0
@@ -93,6 +105,8 @@ class OverlayController(
         setupViews()
         setupActions()
         setupConfirm()
+        setupSaved()
+        setupUnlock()
         setupCamera()
         observeSettings()
         android.util.Log.d(TAG, "overlay init complete, adding view")
@@ -179,6 +193,10 @@ class OverlayController(
             resetHideTimer()
         }
         // ⚙ 进配置页 / 「完成」回主控页 / 「更多设置」打开应用配置页
+        actionsBinding.btnFiles.setOnClickListener {
+            MainActivity.openConfig(context)
+            resetHideTimer()
+        }
         actionsBinding.btnConfig.setOnClickListener { flipConfigPage(); resetHideTimer() }
         actionsBinding.btnConfigDone.setOnClickListener { flipConfigPage(); resetHideTimer() }
         actionsBinding.btnMoreSettings.setOnClickListener {
@@ -289,6 +307,73 @@ class OverlayController(
         }
     }
 
+    private fun setupSaved() {
+        savedParams.type = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+        savedParams.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED or
+            WindowManager.LayoutParams.FLAG_SECURE
+        savedParams.format = PixelFormat.TRANSLUCENT
+        savedParams.gravity = Gravity.TOP or Gravity.START
+        savedParams.width = WindowManager.LayoutParams.WRAP_CONTENT
+        savedParams.height = WindowManager.LayoutParams.WRAP_CONTENT
+        savedBinding.savedPath.text = RecordingsRepo.folderLabel(context)
+        savedBinding.btnSavedOpen.setOnClickListener {
+            savedUri?.let { RecordingsRepo.play(context, it) }
+        }
+        savedBinding.btnSavedList.setOnClickListener {
+            hideSaved()
+            MainActivity.openConfig(context)
+        }
+        savedBinding.btnSavedClose.setOnClickListener { hideSaved() }
+    }
+
+    /** 锁定后摄像头窗口穿透,但保留这块可点的解锁条,避免只剩通知栏才能恢复。 */
+    private fun setupUnlock() {
+        unlockParams.type = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+        unlockParams.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
+        unlockParams.format = PixelFormat.TRANSLUCENT
+        unlockParams.gravity = Gravity.TOP or Gravity.START
+        unlockParams.width = WindowManager.LayoutParams.WRAP_CONTENT
+        unlockParams.height = WindowManager.LayoutParams.WRAP_CONTENT
+        unlockBinding.root.setOnClickListener {
+            SettingsStore.setLocked(false)
+            showActions()
+        }
+    }
+
+    fun showSavedClip(uri: android.net.Uri, name: String) {
+        binding.root.post {
+            hideActions()
+            savedUri = uri
+            savedBinding.savedName.text = name
+            savedBinding.savedPath.text = RecordingsRepo.folderLabel(context)
+            savedBinding.root.measure(
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+            )
+            val margin = (12 * context.resources.displayMetrics.density).toInt()
+            savedParams.x = ((screenW - savedBinding.root.measuredWidth) / 2).coerceAtLeast(margin)
+            savedParams.y = (screenH * 0.72f).toInt()
+            if (!savedShown) {
+                savedShown = true
+                runCatching { wm.addView(savedBinding.root, savedParams) }.onFailure { savedShown = false }
+            } else {
+                runCatching { wm.updateViewLayout(savedBinding.root, savedParams) }
+            }
+        }
+    }
+
+    private fun hideSaved() {
+        if (!savedShown) return
+        savedShown = false
+        runCatching { wm.removeView(savedBinding.root) }
+    }
+
+    fun hideActionsForRecording() {
+        binding.root.post { hideActions() }
+    }
+
     private fun showConfirm() {
         if (confirmShown) return
         hideActions()
@@ -386,14 +471,49 @@ class OverlayController(
                 params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
             hideActions()
             runCatching { wm.updateViewLayout(binding.root, params) }
+            if (SettingsStore.locked.value) showUnlockChip() else hideUnlockChip()
         }
+    }
+
+    private fun showUnlockChip() {
+        positionUnlockChip()
+        if (unlockShown) {
+            runCatching { wm.updateViewLayout(unlockBinding.root, unlockParams) }
+            return
+        }
+        unlockShown = true
+        runCatching { wm.addView(unlockBinding.root, unlockParams) }.onFailure { unlockShown = false }
+    }
+
+    private fun hideUnlockChip() {
+        if (!unlockShown) return
+        unlockShown = false
+        runCatching { wm.removeView(unlockBinding.root) }
+    }
+
+    private fun positionUnlockChip() {
+        unlockBinding.root.measure(
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        )
+        val bw = unlockBinding.root.measuredWidth
+        val bh = unlockBinding.root.measuredHeight
+        val margin = (10 * context.resources.displayMetrics.density).toInt()
+        var y = params.y + params.height + margin
+        if (y + bh > screenH - margin) y = params.y - bh - margin
+        y = y.coerceIn(margin, (screenH - bh - margin).coerceAtLeast(margin))
+        var x = params.x + (params.width - bw) / 2
+        x = x.coerceIn(margin, (screenW - bw - margin).coerceAtLeast(margin))
+        unlockParams.x = x
+        unlockParams.y = y
     }
 
     /** 录制状态变化:更新红点/暂停按钮;工具条已排除出录屏,开录不再强制收起。 */
     private fun applyRecordingVisibility(state: RecState) {
         binding.recDot.visibility = if (state != RecState.IDLE) View.VISIBLE else View.GONE
         updateRecActions(state)
-        if (state != RecState.IDLE && lastRecState == RecState.IDLE && Build.VERSION.SDK_INT < 34) hideActions()
+        // 录制一开始就收起 FLAG_SECURE 控制条:部分 ROM 只要屏幕上有安全窗口,整段录屏都会变黑
+        if (state != RecState.IDLE && lastRecState == RecState.IDLE) hideActions()
         else if (actionsShown) resetHideTimer()
         lastRecState = state
     }
@@ -460,12 +580,11 @@ class OverlayController(
         actionsParams.y = y
     }
 
-    /** API<34 的老设备无法排除出录屏,保留「录制中 3 秒自动收起」兜底;34+ 工具条不进视频,常驻。 */
+    /** 录制中控制条 3 秒后自动收起,避免 FLAG_SECURE 窗口长时间留在屏幕上把整段录成黑屏。 */
     private fun resetHideTimer() {
         hideActionsRunnable?.let { binding.root.removeCallbacks(it) }
         hideActionsRunnable = null
         if (!actionsShown || SettingsStore.recState.value == RecState.IDLE) return
-        if (Build.VERSION.SDK_INT >= 34) return
         hideActionsRunnable = Runnable { hideActions() }.also { binding.root.postDelayed(it, 3000) }
     }
 
@@ -499,6 +618,10 @@ class OverlayController(
         if (actionsShown) {
             positionActions()
             runCatching { wm.updateViewLayout(actionsBinding.root, actionsParams) }
+        }
+        if (unlockShown) {
+            positionUnlockChip()
+            runCatching { wm.updateViewLayout(unlockBinding.root, unlockParams) }
         }
     }
 
@@ -599,6 +722,9 @@ class OverlayController(
         if (countingDown) { runCatching { wm.removeView(countBinding.root) }; countingDown = false }
         hideActions()
         hideConfirm()
+        hideSaved()
+        hideUnlockChip()
+        SettingsStore.setLocked(false)
         runCatching { wm.removeView(binding.root) }
         SettingsStore.setOverlayActive(false)
     }

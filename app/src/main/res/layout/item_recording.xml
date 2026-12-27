@@ -2,29 +2,30 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:orientation="horizontal"
     android:gravity="center_vertical"
-    android:paddingVertical="8dp">
+    android:orientation="horizontal"
+    android:paddingVertical="7dp">
 
     <CheckBox
         android:id="@+id/item_check"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginEnd="4dp"
+        android:layout_marginEnd="2dp"
         android:visibility="gone" />
 
     <LinearLayout
         android:layout_width="0dp"
-        android:layout_weight="1"
         android:layout_height="wrap_content"
+        android:layout_weight="1"
         android:orientation="vertical">
 
         <TextView
             android:id="@+id/item_name"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:maxLines="1"
             android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="@color/text"
             android:textSize="13sp" />
 
         <TextView
@@ -35,25 +36,34 @@
             android:textSize="11sp" />
     </LinearLayout>
 
-    <TextView android:id="@+id/item_play"
-        android:layout_width="wrap_content" android:layout_height="wrap_content"
-        android:layout_marginStart="12dp"
-        android:text="▶ 播放"
-        android:textColor="@color/brand_primary"
-        android:textStyle="bold"
-        android:paddingHorizontal="6dp" />
+    <TextView
+        android:id="@+id/item_play"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:paddingHorizontal="8dp"
+        android:paddingVertical="4dp"
+        android:text="播放"
+        android:textColor="@color/text"
+        android:textSize="12sp"
+        android:textStyle="bold" />
 
-    <TextView android:id="@+id/item_share"
-        android:layout_width="wrap_content" android:layout_height="wrap_content"
-        android:layout_marginStart="4dp"
+    <TextView
+        android:id="@+id/item_share"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:paddingHorizontal="8dp"
+        android:paddingVertical="4dp"
         android:text="分享"
-        android:textColor="@color/brand_primary"
-        android:paddingHorizontal="6dp" />
+        android:textColor="@color/gray_text"
+        android:textSize="12sp" />
 
-    <TextView android:id="@+id/item_delete"
-        android:layout_width="wrap_content" android:layout_height="wrap_content"
-        android:layout_marginStart="4dp"
+    <TextView
+        android:id="@+id/item_delete"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:paddingHorizontal="8dp"
+        android:paddingVertical="4dp"
         android:text="删除"
         android:textColor="@color/rec_red"
-        android:paddingHorizontal="6dp" />
+        android:textSize="12sp" />
 </LinearLayout>
