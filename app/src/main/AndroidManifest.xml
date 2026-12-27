@@ -33,8 +33,10 @@
              且荣耀 ROM 上 NoDisplay 拉不起 for-result 授权框) -->
         <activity
             android:name=".BootActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode"
             android:excludeFromRecents="true"
             android:exported="true"
+            android:resizeableActivity="true"
             android:theme="@style/Theme.Camperson.Translucent">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -45,8 +47,11 @@
         <!-- 配置页:从浮窗控制菜单 ⚙ / 通知栏进入 -->
         <activity
             android:name=".MainActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode"
             android:exported="false"
-            android:launchMode="singleTask" />
+            android:launchMode="singleTask"
+            android:resizeableActivity="true"
+            android:windowSoftInputMode="adjustResize" />
 
         <service
             android:name=".CaptureService"

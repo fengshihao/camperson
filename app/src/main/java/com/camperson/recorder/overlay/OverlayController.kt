@@ -1,8 +1,10 @@
 package com.camperson.recorder.overlay
 
 import android.annotation.SuppressLint
+import android.content.ComponentCallbacks
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.PixelFormat
 import android.graphics.Outline
 import android.os.Build
@@ -27,6 +29,7 @@ import com.camperson.recorder.databinding.OverlayActionsBinding
 import com.camperson.recorder.databinding.OverlayCameraBinding
 import com.camperson.recorder.databinding.OverlayConfirmBinding
 import com.camperson.recorder.databinding.OverlayCountdownBinding
+import com.camperson.recorder.databinding.OverlayDrawBarBinding
 import com.camperson.recorder.databinding.OverlaySavedBinding
 import com.camperson.recorder.databinding.OverlayUnlockBinding
 import com.camperson.recorder.record.RecordingsRepo
@@ -44,9 +47,10 @@ import kotlin.math.min
 /**
  * 前置摄像头浮窗:拖动 / 捏合缩放 / 右下角手柄缩放 / 单击唤出外置工具条 / 最小化成圆球 / 锁定穿透。
  * 工具条是独立系统窗口(overlay_actions.xml),FLAG_SECURE 不进录屏,固定按钮尺寸不随浮窗缩小,
- * 默认浮窗上方、放不下则下方、水平居中夹在屏幕内;第一页主控(开始/暂停/结束/配置/退出),
+ * 默认浮窗上方、放不下则下方、水平居中夹在屏幕内;第一页主控(开始/暂停/结束/画笔/配置/退出),
  * 第二页配置(镜像/前后摄/锁定/最小化/形状/透明度/大小)。
  * 点 ● 开始录制可选 3 秒倒计时(独立 FLAG_SECURE 浮层,方便切到目标应用)。
+ * 画笔打开后全屏透明层接手触摸,红线停留约 3 秒后淡出,并会被录进视频。
  */
 class OverlayController(
     private val service: CaptureService,
@@ -81,6 +85,14 @@ class OverlayController(
     private val unlockParams = WindowManager.LayoutParams()
     private var unlockShown = false
 
+    private val drawCanvas = DrawCanvasView(service)
+    private val drawParams = WindowManager.LayoutParams()
+    private var drawCanvasShown = false
+    private var drawingMode = false
+    private val drawBarBinding = OverlayDrawBarBinding.inflate(android.view.LayoutInflater.from(service))
+    private val drawBarParams = WindowManager.LayoutParams()
+    private var drawBarShown = false
+
     private var sizeDragging = false
 
     private var screenW = 0
@@ -98,6 +110,10 @@ class OverlayController(
 
     private var hideActionsRunnable: Runnable? = null
     private var cameraProvider: ProcessCameraProvider? = null
+    private val configCallbacks = object : ComponentCallbacks {
+        override fun onConfigurationChanged(newConfig: Configuration) { onDisplayChanged() }
+        override fun onLowMemory() {}
+    }
 
     init {
         measureScreen()
@@ -107,8 +123,10 @@ class OverlayController(
         setupConfirm()
         setupSaved()
         setupUnlock()
+        setupDraw()
         setupCamera()
         observeSettings()
+        context.registerComponentCallbacks(configCallbacks)
         android.util.Log.d(TAG, "overlay init complete, adding view")
         wm.addView(binding.root, params)
         updateWindowSize()
@@ -211,6 +229,12 @@ class OverlayController(
             MainActivity.openConfig(context)
             resetHideTimer()
         }
+        val onPen = View.OnClickListener {
+            setDrawingMode(!drawingMode)
+            resetHideTimer()
+        }
+        actionsBinding.btnPen.setOnClickListener(onPen)
+        actionsBinding.actionPen.setOnClickListener(onPen)
         // ✕:有录制或投屏时先确认(停止录制并整体退出);纯浮窗浏览时直接关
         val onClose = View.OnClickListener {
             val risky = SettingsStore.recState.value != RecState.IDLE || SettingsStore.projectionReady.value
@@ -277,6 +301,7 @@ class OverlayController(
     private fun showCountdown(onDone: () -> Unit) {
         if (countingDown) return
         countingDown = true
+        drawCanvas.drawingEnabled = false
         countParams.type = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
         countParams.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
             WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
@@ -298,6 +323,7 @@ class OverlayController(
             } else {
                 runCatching { wm.removeView(countBinding.root) }
                 countingDown = false
+                drawCanvas.drawingEnabled = drawingMode
                 onDone()
             }
         }
@@ -358,6 +384,34 @@ class OverlayController(
             SettingsStore.setLocked(false)
             showActions()
         }
+    }
+
+    /** 画布要进成片,所以不加 FLAG_SECURE;结束条同样不加,避免部分 ROM 因安全窗口把整段录成黑屏。 */
+    private fun setupDraw() {
+        drawParams.type = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+        drawParams.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+            WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
+        drawParams.format = PixelFormat.TRANSLUCENT
+        drawParams.gravity = Gravity.TOP or Gravity.START
+        drawParams.width = WindowManager.LayoutParams.MATCH_PARENT
+        drawParams.height = WindowManager.LayoutParams.MATCH_PARENT
+        if (Build.VERSION.SDK_INT >= 28) {
+            drawParams.layoutInDisplayCutoutMode =
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
+        if (Build.VERSION.SDK_INT >= 30) drawParams.setFitInsetsTypes(0)
+        drawCanvas.onStrokesEmpty = { maybeRemoveDrawCanvas() }
+
+        drawBarParams.type = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+        drawBarParams.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
+        drawBarParams.format = PixelFormat.TRANSLUCENT
+        drawBarParams.gravity = Gravity.TOP or Gravity.START
+        drawBarParams.width = WindowManager.LayoutParams.WRAP_CONTENT
+        drawBarParams.height = WindowManager.LayoutParams.WRAP_CONTENT
+        drawBarBinding.root.setOnClickListener { setDrawingMode(false) }
     }
 
     fun showSavedClip(uri: android.net.Uri, name: String) {
@@ -478,6 +532,8 @@ class OverlayController(
         actionsBinding.btnMirror.alpha = if (SettingsStore.mirrored.value) 1f else 0.45f
         actionsBinding.btnLock.alpha = if (SettingsStore.locked.value) 1f else 0.45f
         actionsBinding.btnLock.setImageResource(if (SettingsStore.locked.value) R.drawable.ic_lock_closed else R.drawable.ic_lock_open)
+        actionsBinding.btnPen.setBackgroundResource(if (drawingMode) R.drawable.bg_menu_btn_rec else R.drawable.bg_menu_btn)
+        actionsBinding.labelPen.setTextColor(if (drawingMode) 0xFFFFFFFF.toInt() else 0xB3FFFFFF.toInt())
         bindShapeChip(actionsBinding.btnShapeCircle, SettingsStore.shape.value == OverlayShape.CIRCLE)
         bindShapeChip(actionsBinding.btnShapeRounded, SettingsStore.shape.value == OverlayShape.ROUNDED)
         bindShapeChip(actionsBinding.btnShapeSquare, SettingsStore.shape.value == OverlayShape.SQUARE)
@@ -641,7 +697,8 @@ class OverlayController(
     private fun updateWindowSize() {
         val scale = SettingsStore.windowScale.value
         val density = context.resources.displayMetrics.density
-        val w = (screenW * scale).toInt().coerceIn((72 * density).toInt(), (screenW * 0.85f).toInt())
+        val maxW = min((screenW * 0.85f).toInt(), context.resources.getDimensionPixelSize(R.dimen.overlay_max_width))
+        val w = (screenW * scale).toInt().coerceIn((72 * density).toInt(), maxW)
         val h = (w * currentAspectHW()).toInt()
         params.width = w
         params.height = h
@@ -747,8 +804,143 @@ class OverlayController(
         true
     }
 
+    fun onDisplayChanged() {
+        binding.root.post {
+            val oldW = screenW
+            val oldH = screenH
+            measureScreen()
+            if (oldW == screenW && oldH == screenH) {
+                refreshFloatingWindows()
+                return@post
+            }
+            params.x = (screenW * SettingsStore.posFx).toInt()
+            params.y = (screenH * SettingsStore.posFy).toInt()
+            drawCanvas.clearNow()
+            updateWindowSize()
+            refreshFloatingWindows()
+        }
+    }
+
+    private fun refreshFloatingWindows() {
+        if (drawCanvasShown) {
+            drawParams.width = screenW
+            drawParams.height = screenH
+            runCatching { wm.updateViewLayout(drawCanvas, drawParams) }
+        }
+        if (drawBarShown) {
+            positionDrawBar()
+            runCatching { wm.updateViewLayout(drawBarBinding.root, drawBarParams) }
+        }
+        if (actionsShown) {
+            positionActions()
+            runCatching { wm.updateViewLayout(actionsBinding.root, actionsParams) }
+        }
+        if (unlockShown) {
+            positionUnlockChip()
+            runCatching { wm.updateViewLayout(unlockBinding.root, unlockParams) }
+        }
+        if (confirmShown) {
+            confirmParams.x = (screenW - confirmBinding.root.measuredWidth) / 2
+            confirmParams.y = (screenH - confirmBinding.root.measuredHeight) / 2
+            runCatching { wm.updateViewLayout(confirmBinding.root, confirmParams) }
+        }
+        if (savedShown) {
+            val margin = (12 * context.resources.displayMetrics.density).toInt()
+            savedParams.x = ((screenW - savedBinding.root.measuredWidth) / 2).coerceAtLeast(margin)
+            savedParams.y = (screenH * 0.72f).toInt()
+            runCatching { wm.updateViewLayout(savedBinding.root, savedParams) }
+        }
+    }
+
+    private fun setDrawingMode(enabled: Boolean) {
+        drawingMode = enabled
+        drawCanvas.drawingEnabled = enabled && !countingDown
+        applyVisuals()
+        if (enabled) {
+            showDrawCanvas(touchable = true)
+            showDrawBar()
+            hideActions()
+            bringChromeToFront()
+        } else {
+            hideDrawBar()
+            if (drawCanvas.hasVisibleStrokes()) showDrawCanvas(touchable = false)
+            else hideDrawCanvas()
+            bringChromeToFront()
+        }
+    }
+
+    private fun showDrawCanvas(touchable: Boolean) {
+        drawParams.flags = if (touchable)
+            drawParams.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+        else
+            drawParams.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        drawParams.width = screenW
+        drawParams.height = screenH
+        if (!drawCanvasShown) {
+            drawCanvasShown = true
+            runCatching { wm.addView(drawCanvas, drawParams) }.onFailure { drawCanvasShown = false }
+        } else {
+            runCatching { wm.updateViewLayout(drawCanvas, drawParams) }
+        }
+    }
+
+    private fun hideDrawCanvas() {
+        if (!drawCanvasShown) return
+        drawCanvasShown = false
+        runCatching { wm.removeView(drawCanvas) }
+    }
+
+    private fun maybeRemoveDrawCanvas() {
+        if (drawingMode || drawCanvas.hasVisibleStrokes()) return
+        hideDrawCanvas()
+    }
+
+    private fun showDrawBar() {
+        positionDrawBar()
+        if (drawBarShown) {
+            runCatching { wm.updateViewLayout(drawBarBinding.root, drawBarParams) }
+            return
+        }
+        drawBarShown = true
+        runCatching { wm.addView(drawBarBinding.root, drawBarParams) }.onFailure { drawBarShown = false }
+    }
+
+    private fun hideDrawBar() {
+        if (!drawBarShown) return
+        drawBarShown = false
+        runCatching { wm.removeView(drawBarBinding.root) }
+    }
+
+    private fun positionDrawBar() {
+        drawBarBinding.root.measure(
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        )
+        val margin = (16 * context.resources.displayMetrics.density).toInt()
+        drawBarParams.x = ((screenW - drawBarBinding.root.measuredWidth) / 2).coerceAtLeast(margin)
+        drawBarParams.y = (screenH - drawBarBinding.root.measuredHeight - margin * 2).coerceAtLeast(margin)
+    }
+
+    /** 画布铺满全屏后,把摄像头、解锁条、结束条和控制菜单重新抬到上层,避免被画布挡住。 */
+    private fun bringChromeToFront() {
+        readd(binding.root, params)
+        binding.previewView.post { binding.previewView.invalidate() }
+        if (unlockShown) readd(unlockBinding.root, unlockParams)
+        if (drawBarShown) readd(drawBarBinding.root, drawBarParams)
+        if (actionsShown) readd(actionsBinding.root, actionsParams)
+        if (confirmShown) readd(confirmBinding.root, confirmParams)
+        if (savedShown) readd(savedBinding.root, savedParams)
+        if (countingDown) readd(countBinding.root, countParams)
+    }
+
+    private fun readd(view: View, lp: WindowManager.LayoutParams) {
+        runCatching { wm.removeView(view) }
+        runCatching { wm.addView(view, lp) }
+    }
+
     fun destroy() {
         android.util.Log.d(TAG, "overlay destroy() called", Throwable("trace"))
+        runCatching { context.unregisterComponentCallbacks(configCallbacks) }
         hideActionsRunnable?.let { binding.root.removeCallbacks(it) }
         cdHandler.removeCallbacksAndMessages(null)
         if (countingDown) { runCatching { wm.removeView(countBinding.root) }; countingDown = false }
@@ -756,6 +948,10 @@ class OverlayController(
         hideConfirm()
         hideSaved()
         hideUnlockChip()
+        drawingMode = false
+        hideDrawBar()
+        drawCanvas.clearNow()
+        hideDrawCanvas()
         SettingsStore.setLocked(false)
         runCatching { wm.removeView(binding.root) }
         SettingsStore.setOverlayActive(false)

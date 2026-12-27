@@ -10,6 +10,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
+import android.content.res.Configuration
 import android.hardware.display.VirtualDisplay
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
@@ -541,6 +542,29 @@ class CaptureService : LifecycleService() {
         val saved = NotificationChannel(CHANNEL_SAVED, "录像保存", NotificationManager.IMPORTANCE_DEFAULT)
         saved.description = "录制完成后提示文件位置"
         (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).createNotificationChannel(saved)
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        overlayCtl?.onDisplayChanged()
+        resizeProjectionIfIdle()
+    }
+
+    /** 平板横竖屏切换后,未在录的下一段按新屏幕尺寸重建画面规格。录制中途不改,避免编码器尺寸突变。 */
+    private fun resizeProjectionIfIdle() {
+        if (recorderCtl != null) return
+        val display = screenDisplay ?: return
+        val spec = RecordingController.sessionSpec(this)
+        if (spec.first == sessionW && spec.second == sessionH && spec.third == sessionDpi) return
+        runCatching {
+            display.resize(spec.first, spec.second, spec.third)
+            sessionW = spec.first
+            sessionH = spec.second
+            sessionDpi = spec.third
+            android.util.Log.d(TAG, "projection resized to ${sessionW}x$sessionH")
+        }.onFailure {
+            android.util.Log.w(TAG, "projection resize failed", it)
+        }
     }
 
     override fun onDestroy() {

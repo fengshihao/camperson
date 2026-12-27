@@ -5,7 +5,7 @@
     android:layout_height="match_parent"
     android:background="@color/bg"
     android:orientation="vertical"
-    android:paddingHorizontal="12dp"
+    android:paddingHorizontal="@dimen/page_padding_h"
     android:paddingTop="8dp"
     android:paddingBottom="10dp">
 
